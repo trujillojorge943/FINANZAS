@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="JENT Finanzas">
 <title>JENT Finanzas</title>
-<!-- v17.2: semanas de lunes a domingo -->
+<!-- v18: cajas nuevas (pesos y dólares), compra y retiro de U$S, comida del mediodía como recurrente, recurrentes desde cajas, Plan Z, podés gastar hoy -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
@@ -78,8 +78,9 @@ button{cursor:pointer}
 .caja{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px}
 .caja .top2{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .caja .val{font-size:22px;font-weight:800}
-.cajas-line{display:flex;gap:8px;margin-bottom:12px}
-.cajas-line button{flex:1;display:flex;justify-content:space-between;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:13px;text-align:left}
+.cajas-line{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.cajas-line .nueva{flex:0 0 auto;justify-content:center;color:var(--ink2);font-weight:700;border-style:dashed}
+.cajas-line button{flex:1 1 140px;display:flex;justify-content:space-between;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:13px;text-align:left}
 .cajas-line b{font-size:15px}
 .acc{background:rgba(255,255,255,.07);border-radius:12px;padding:8px 10px}
 .acc .n{font-size:11px;opacity:.75;display:flex;align-items:center}
@@ -171,7 +172,8 @@ const CAJAS_INIT = [
   {id:'ahorro', nombre:'Ahorro', tipo:'ahorro', color:'var(--ahorro)', montoSemanal:0, valor:null, valorTs:0},
   {id:'jubi', nombre:'Caja jubilación', tipo:'jubilacion', color:'var(--jubi)', pct:10, valor:null, valorTs:0, reponer:0},
 ];
-const CATS_VARIOS = ['PedidosYa','Higiene','Limpieza','Salidas','Ropa','Supermercado','Farmacia','Regalos','Otros varios'];
+const CATS_VARIOS = ['PedidosYa','Comidas afuera','Higiene','Limpieza','Salidas','Ropa','Supermercado','Farmacia','Regalos','Otros varios'];
+const etiquetaCat = c => c==='Otro'?'Otro (no cuenta en varios)':c;
 const CATS_OTRAS = ['Comida mediodía','Corte de pelo','Vivienda','Patente','Suscripciones','Auto','Salud','Trabajo','Imprevisto','Otro'];
 
 function datosIniciales(){
@@ -220,7 +222,7 @@ function datosIniciales(){
       {id:'expc', tipo:'gasto', nombre:'Expensas cochera', grupo:'vivienda', frec:'mensual', dia:10, pagoViernes:true, estim:'ultimo', montos:[{desde:ini,monto:55000}], medio:'bbva'},
       {id:'patente', tipo:'gasto', nombre:'Patente', frec:'mensual', dia:10, pagoViernes:false, estim:'ultimo', montos:[{desde:ini,monto:10000}], medio:'bbva'},
       {id:'corte', tipo:'gasto', nombre:'Corte de pelo', frec:'quincenal', ancla:'2026-10-23', estim:'fijo', montos:[{desde:ini,monto:25000}], medio:'bbva'},
-      {id:'comida', tipo:'presupuesto', nombre:'Comida mediodía', cats:['Comida mediodía'], frec:'semanal', montos:[{desde:ini,monto:40000}], medio:'bbva', compensa:false},
+      {id:'comida', tipo:'gasto', nombre:'Comida mediodía', frec:'semanal', estim:'fijo', montos:[{desde:ini,monto:40000}], medio:'bbva', cat:'Comida mediodía'},
       {id:'varios', tipo:'presupuesto', nombre:'Gastos varios', usaCatsVarios:true, frec:'semanal', montos:[{desde:ini,monto:100000}], medio:'bbva', compensa:true},
       {id:'turbo', tipo:'gasto', nombre:'Plan Turbo Naranja', frec:'mensual', dia:27, pagoViernes:false, estim:'ultimo', montos:[{desde:ini,monto:11240}], medio:'tnx', cat:'Otro'},
       {id:'subs', tipo:'gasto', nombre:'Spotify + Google One (USD)', frec:'mensual', dia:13, pagoViernes:false, estim:'ultimo', montos:[{desde:'2026-11-01',monto:6000}], medio:'tbbva', cat:'Otro'},
@@ -245,7 +247,9 @@ async function traerDolarBNA(){
 
 // ================= MOTOR =================
 const esTarjeta = (db,id) => db.tarjetas.some(t=>t.id===id);
-const nombreMedio = (db,id) => (db.cuentas.find(c=>c.id===id)||db.tarjetas.find(t=>t.id===id)||{nombre:id}).nombre;
+const esCajaMedio = id => typeof id==='string'&&id.startsWith('caja:');
+const nombreCaja = (db,id) => ((db.cajas||[]).find(c=>c.id===id)||{nombre:'caja eliminada'}).nombre;
+const nombreMedio = (db,id) => esCajaMedio(id)?nombreCaja(db,id.slice(5)):(db.cuentas.find(c=>c.id===id)||db.tarjetas.find(t=>t.id===id)||{nombre:id}).nombre;
 const esFeriado = (db,s) => (db.feriados||[]).includes(s);
 const habilAntes = (db,s) => { let d=s; while(dow(d)===0||dow(d)===6||esFeriado(db,d)) d=addD(d,-1); return d; };
 const montoVigente = (rec,fecha) => { const ms=[...(rec.montos||[])].sort((a,b)=>a.desde.localeCompare(b.desde)); let m=ms.length?ms[0].monto:0; ms.forEach(x=>{ if(x.desde<=fecha) m=x.monto; }); return m; };
@@ -290,6 +294,7 @@ function ocurrencias(db,a,b){
   db.recurrentes.filter(r=>r.activo!==false&&r.tipo!=='presupuesto').forEach(rec=>{
     programadas(rec,addD(a,-45),addD(b,10)).forEach(prog=>{
       if(prog<=db.fechaInicio && rec.frec!=='mensual') return;
+      if(rec.desde && prog<rec.desde) return; // no genera ocurrencias anteriores a la creación
       const key=rec.id+'|'+prog; const o=db.ocurr[key]||{};
       let fecha=o.fecha||fechaEfectiva(db,rec,prog);
       if(prog<db.fechaInicio && rec.frec==='mensual' && fecha<=db.fechaInicio) return;
@@ -346,15 +351,22 @@ const textoResumen = (tot) => tot.usd>0.004 ? `${$(tot.pesos)} + ${$u(tot.usd)}`
 
 // Saldos reales
 // Cajas de ahorro: valor = último valor cargado + aportes − retiros posteriores (o aportes netos si nunca se actualizó)
+// Movimiento de una caja, en la moneda de la caja (pesos o U$S)
+const deltaCaja = m => m.tipo==='aporte'?m.monto:m.tipo==='retiro'?-m.monto:m.tipo==='compraUSD'?(m.usd||0):m.tipo==='retiroUSD'?-(m.usd||0):(m.tipo==='gasto'&&m.caja)?-m.monto:0;
+const esMovCaja = m => !!m.caja&&(m.tipo==='aporte'||m.tipo==='retiro'||m.tipo==='compraUSD'||m.tipo==='retiroUSD'||m.tipo==='gasto');
+const esUSD = c => c&&c.moneda==='USD';
 function estadoCaja(db,c){
-  const ms=db.movs.filter(m=>m.caja===c.id&&(m.tipo==='aporte'||m.tipo==='retiro'));
-  const neto=ms.reduce((a,m)=>a+(m.tipo==='aporte'?m.monto:-m.monto),0);
-  const aportado=ms.filter(m=>m.tipo==='aporte').reduce((a,m)=>a+m.monto,0), retirado=ms.filter(m=>m.tipo==='retiro').reduce((a,m)=>a+m.monto,0);
-  const valor=c.valor==null?neto:c.valor+ms.filter(m=>(m.ts||0)>(c.valorTs||0)).reduce((a,m)=>a+(m.tipo==='aporte'?m.monto:-m.monto),0);
-  return {valor,neto,aportado,retirado,rendimiento:valor-neto,rendPct:neto>0?(valor-neto)/neto*100:0};
+  const ms=db.movs.filter(m=>m.caja===c.id&&esMovCaja(m));
+  const neto=ms.reduce((a,m)=>a+deltaCaja(m),0);
+  const aportado=ms.filter(m=>deltaCaja(m)>0).reduce((a,m)=>a+deltaCaja(m),0), retirado=ms.filter(m=>deltaCaja(m)<0).reduce((a,m)=>a-deltaCaja(m),0);
+  const valor=c.valor==null?neto:c.valor+ms.filter(m=>(m.ts||0)>(c.valorTs||0)).reduce((a,m)=>a+deltaCaja(m),0);
+  const base=neto+(c.valorInicial||0); const rend=esUSD(c)||c.valor==null?0:valor-base;
+  return {valor,neto,base,aportado,retirado,rendimiento:rend,rendPct:base>0?rend/base*100:0};
 }
+const valorPesos = (db,c) => { const v=estadoCaja(db,c).valor; return esUSD(c)?v*dolarHoy(db):v; };
+const $caja = (c,n) => esUSD(c)?$u(n):$(n);
 const nextTs = db => Math.max(Date.now(), ...db.movs.map(m=>m.ts||0), ...(db.cajas||[]).map(c=>c.valorTs||0)) + 1;
-const totalCajas = db => (db.cajas||[]).reduce((a,c)=>a+estadoCaja(db,c).valor,0);
+const totalCajas = db => (db.cajas||[]).reduce((a,c)=>a+valorPesos(db,c),0);
 function aporteSugerido(db,c,fecha){
   const suel=db.recurrentes.find(r=>r.id==='sueldo');
   if(c.tipo==='jubilacion'){ const base=Math.round((suel?montoVigente(suel,fecha):0)*(c.pct||0)/100); return base+Math.min(c.reponer||0,base); }
@@ -366,7 +378,10 @@ function saldosReales(db,hasta){
   db.movs.filter(m=>!hasta||m.fecha<=hasta).forEach(m=>{
     const mo=m.monto;
     if(m.tipo==='ingreso'){ s[m.cuenta]+=mo; if(m.ahorro) ah[m.cuenta]+=mo; }
+    else if(m.tipo==='gasto'&&m.caja){ /* pagado con plata de una caja: no toca las cuentas */ }
     else if(m.tipo==='gasto'||m.tipo==='pagoResumen'){ s[m.cuenta]-=mo; }
+    else if(m.tipo==='compraUSD'){ s[m.cuenta]-=mo; }
+    else if(m.tipo==='retiroUSD'){ if(m.destino==='venta'&&m.cuenta) s[m.cuenta]+=mo; }
     else if(m.tipo==='reintegro'){ s[m.cuenta]+=mo; }
     else if(m.tipo==='ajuste'){ s[m.cuenta]+=mo; }
     else if(m.tipo==='transfer'){ s[m.cuenta]-=mo; s[m.cuentaDestino]+=mo; if(m.ahorro){ ah[m.cuenta]-=mo; ah[m.cuentaDestino]+=mo; } }
@@ -412,6 +427,7 @@ function eventosFuturos(db,hasta){
   ocurrencias(db,db.fechaInicio,hasta).filter(o=>o.estado==='pendiente').forEach(o=>{
     const f=at(o.fecha); if(f>hasta) return;
     if(o.rec.tipo==='ingreso') ev.push({fecha:f, tipo:'ingreso', cuenta:o.rec.medio, monto:o.resto, desc:o.rec.nombre+(o.cobrado?` (lo que falta del ${fC(o.prog)})`:o.ajustada?` (cobro movido del ${fC(o.prog)})`:` del ${fC(o.prog)}`), vencido:o.fecha<hoy, key:o.key, tentativo:o.fecha<hoy});
+    else if(esCajaMedio(o.rec.medio)) ev.push({fecha:f, tipo:'gastoCaja', caja:o.rec.medio.slice(5), monto:o.monto, desc:`${o.rec.nombre} (desde ${nombreMedio(db,o.rec.medio)})`, vencido:o.fecha<hoy, key:o.key});
     else if(esTarjeta(db,o.rec.medio)) ev.push({fecha:f, tipo:'compraTarjeta', tarjeta:o.rec.medio, monto:o.monto, desc:o.rec.nombre+' ('+nombreMedio(db,o.rec.medio)+')', key:o.key});
     else ev.push({fecha:f, tipo:'gasto', grupo:o.rec.grupo==='vivienda'?'vivienda':'fijo', cuenta:o.rec.medio, monto:o.monto, desc:o.rec.nombre+(o.rec.frec==='mensual'?` (vence ${fC(o.prog)})`:''), vencido:o.fecha<hoy, key:o.key, estimado:o.rec.estim==='ultimo'});
   });
@@ -437,7 +453,7 @@ function eventosFuturos(db,hasta){
     });
   });
   // aportes semanales previstos a las cajas
-  (db.cajas||[]).forEach(c=>{
+  (db.cajas||[]).filter(c=>!esUSD(c)).forEach(c=>{
     for(let w=lunesDe(hoy); w<=lunesDe(hasta); w=addD(w,7)){
       if(db.movs.some(m=>m.tipo==='aporte'&&m.caja===c.id&&m.fecha>=w&&m.fecha<=addD(w,6))) continue;
       if((db.decisiones||{})[`aporte|${c.id}|${w}`]) continue;
@@ -483,10 +499,13 @@ function cashflow(db,nSem=12){
     // reales de la semana (hasta hoy)
     db.movs.filter(m=>enW(m.fecha)&&m.fecha<=hoy).forEach(m=>{
       if(m.tipo==='ingreso') det.ingresos.push({fecha:m.fecha,desc:m.desc+(m.ahorro?' (ahorro)':''),monto:m.monto,real:true,cuenta:m.cuenta});
-      if(m.tipo==='gasto'&&m.prestamoId) det.prestamos.push({fecha:m.fecha,desc:m.desc,monto:m.monto,real:true,cuenta:m.cuenta});
+      if(m.tipo==='gasto'&&m.caja) det.aportes.push({fecha:m.fecha,desc:`${m.desc} (desde ${nombreCaja(db,m.caja)})`,monto:-m.monto,real:true});
+      else if(m.tipo==='gasto'&&m.prestamoId) det.prestamos.push({fecha:m.fecha,desc:m.desc,monto:m.monto,real:true,cuenta:m.cuenta});
       else if(m.tipo==='gasto') det.gastosReales.push({fecha:m.fecha,desc:m.desc,monto:m.monto,real:true,cuenta:m.cuenta});
-      if(m.tipo==='aporte') det.aportes.push({fecha:m.fecha,desc:`${m.desc||'Aporte'} → ${(db.cajas.find(c=>c.id===m.caja)||{}).nombre||''}`,monto:m.monto,real:true,cuenta:m.cuenta});
-      if(m.tipo==='retiro') det.aportes.push({fecha:m.fecha,desc:`Retiro de ${(db.cajas.find(c=>c.id===m.caja)||{}).nombre||''}${m.motivo?` (${m.motivo})`:''}`,monto:-m.monto,real:true,cuenta:m.cuenta});
+      if(m.tipo==='aporte') det.aportes.push({fecha:m.fecha,desc:`${m.desc||'Aporte'} → ${nombreCaja(db,m.caja)}`,monto:m.monto,real:true,cuenta:m.cuenta});
+      if(m.tipo==='retiro') det.aportes.push({fecha:m.fecha,desc:`Retiro de ${nombreCaja(db,m.caja)}${m.motivo?` (${m.motivo})`:''}`,monto:-m.monto,real:true,cuenta:m.cuenta});
+      if(m.tipo==='compraUSD') det.aportes.push({fecha:m.fecha,desc:`Compra de ${$u(m.usd)} a ${$(m.tc)} → ${nombreCaja(db,m.caja)}`,monto:m.monto,real:true,cuenta:m.cuenta});
+      if(m.tipo==='retiroUSD'&&m.destino==='venta') det.aportes.push({fecha:m.fecha,desc:`Venta de ${$u(m.usd)} a ${$(m.tc)} (${nombreCaja(db,m.caja)})`,monto:-m.monto,real:true,cuenta:m.cuenta});
       if(m.tipo==='pagoResumen') det.pagos.push({fecha:m.fecha,desc:m.desc,monto:m.montoPropio??m.monto,real:true,cuenta:m.cuenta});
       if(m.tipo==='ajuste') (m.monto>=0?det.ingresos:det.gastosReales).push({fecha:m.fecha,desc:m.desc,monto:Math.abs(m.monto),real:true,cuenta:m.cuenta});
     });
@@ -502,6 +521,7 @@ function cashflow(db,nSem=12){
       if(e.tipo==='ingreso') det.ingresos.push(it);
       else if(e.tipo==='compraTarjeta') det.tarjeta.push(it);
       else if(e.tipo==='aporte') det.aportes.push(it);
+      else if(e.tipo==='gastoCaja') det.aportes.push({...it,monto:-e.monto});
       else if(e.tipo==='pagoResumen') det.pagos.push(it);
       else if(e.grupo==='vivienda') det.vivienda.push(it);
       else if(e.grupo==='unico') det.unicos.push(it);
@@ -515,10 +535,10 @@ function cashflow(db,nSem=12){
     const porCuenta={...real.s};
     fut.filter(e=>e.fecha<=w.b).forEach(e=>{
       if(!e.cuenta||porCuenta[e.cuenta]===undefined) return;
-      if(e.tipo==='ingreso') porCuenta[e.cuenta]+=e.monto; else if(e.tipo!=='compraTarjeta') porCuenta[e.cuenta]-=e.monto;
+      if(e.tipo==='ingreso') porCuenta[e.cuenta]+=e.monto; else if(e.tipo!=='compraTarjeta'&&e.tipo!=='gastoCaja') porCuenta[e.cuenta]-=e.monto;
     });
     const proyectado=Object.values(porCuenta).reduce((a,b)=>a+b,0);
-    const porCaja=Object.fromEntries((db.cajas||[]).map(c=>[c.id,estadoCaja(db,c).valor+fut.filter(e=>e.tipo==='aporte'&&e.caja===c.id&&e.fecha<=w.b).reduce((a,b)=>a+b.monto,0)]));
+    const porCaja=Object.fromEntries((db.cajas||[]).map(c=>[c.id,valorPesos(db,c)+fut.filter(e=>(e.tipo==='aporte'||e.tipo==='gastoCaja')&&e.caja===c.id&&e.fecha<=w.b).reduce((a,b)=>a+(b.tipo==='gastoCaja'?-b.monto:b.monto),0)]));
     const ahorro=Object.values(porCaja).reduce((a,b)=>a+b,0);
     const deuda=deudaTarjetas(db,w.b,hasta);
     return {...w,i,det,ingresos,egresos,balance,proyectado,porCuenta,porCaja,deuda,ahorro,aportes:S(det.aportes),pagosResumen:S(det.pagos),real:i===0?realTotal:null};
@@ -543,7 +563,10 @@ function Sheet({title,onClose,children}){
     <h3>{title}<button className="btn ghost sm" onClick={onClose} aria-label="Cerrar">✕</button></h3>{children}</div></div>;
 }
 const F = ({label,children}) => <div className="field"><label>{label}</label>{children}</div>;
-const num = v => { if(typeof v==='number') return v; const n=parseFloat(String(v).replace(/\./g,'').replace(',','.')); return isNaN(n)?0:n; };
+const num = v => { if(typeof v==='number') return v; let t=String(v||'').replace(/[$\s]/g,''); if(!t) return 0;
+  if(t.includes(',')) t=t.replace(/\./g,'').replace(',','.'); // 1.234,56 o 12,5
+  else if((t.match(/\./g)||[]).length>1||/\.\d{3}$/.test(t)) t=t.replace(/\./g,''); // 1.234.567 o 1.234 (miles)
+  const n=parseFloat(t); return isNaN(n)?0:n; };
 function MontoInput({value,onChange,autoFocus}){ return <input inputMode="decimal" value={value} autoFocus={autoFocus} onChange={e=>onChange(e.target.value)} placeholder="0" />; }
 function SelMedio({db,value,onChange,soloCuentas}){
   return <select value={value} onChange={e=>onChange(e.target.value)}>
@@ -567,12 +590,14 @@ function FormGasto({db,save,onClose,inicial,abrir}){
   const tarjeta=esTarjeta(db,v.medio);
   const ok=()=>{
     const m=num(v.monto); if(m<=0) return;
-    let d={...db};
+    let d={...db}; const origMov=ed.kind==='mov'?(db.movs.find(x=>x.id===ed.id)||{}):{};
     if(ed.kind==='mov') d.movs=d.movs.filter(x=>x.id!==ed.id);
     if(ed.kind==='consumo') d.consumos=d.consumos.filter(x=>x.id!==ed.id);
     if(tarjeta){ const c=Math.max(1,parseInt(v.cuotas)||1); const orig=ed.kind==='consumo'?(db.consumos.find(x=>x.id===ed.id)||{}):{};
       d.consumos=[...d.consumos,{...orig,id:ed.kind==='consumo'?ed.id:uid(),tarjeta:v.medio,fecha:v.fecha,desc:v.desc||v.cat,cat:v.cat,montoCuota:Math.round(m/c*100)/100,cuotas:c,cuotasPagadas:orig.cuotas===c?(orig.cuotasPagadas||0):0,tercero:v.tercero,moneda:v.moneda==='USD'?'USD':undefined}]; }
-    else d.movs=[...d.movs,{id:ed.kind==='mov'?ed.id:uid(),fecha:v.fecha,tipo:'gasto',monto:m,cuenta:v.medio,desc:v.desc||v.cat,cat:v.cat}];
+    else { d.movs=[...d.movs,{...origMov,id:ed.kind==='mov'?ed.id:uid(),fecha:v.fecha,tipo:'gasto',monto:m,cuenta:v.medio,desc:v.desc||v.cat,cat:v.cat}];
+      if(origMov.recKey&&d.ocurr[origMov.recKey]) d.ocurr={...d.ocurr,[origMov.recKey]:{...d.ocurr[origMov.recKey],monto:m,fecha:v.fecha}}; } // sigue vinculado a su recurrente
+    if(tarjeta&&origMov.recKey) d=liberarOcurr(d,origMov.recKey);
     save(d); onClose();
   };
   return <Sheet title={ed.id?'Editar egreso':'Registrar egreso'} onClose={onClose}><div className="form">
@@ -587,12 +612,13 @@ function FormGasto({db,save,onClose,inicial,abrir}){
     </div>}
     <F label="Categoría"><select value={v.cat} onChange={e=>setV({...v,cat:e.target.value})}>
       <optgroup label="Gastos varios (cuentan en la barra semanal)">{db.catsVarios.map(c=><option key={c}>{c}</option>)}</optgroup>
-      <optgroup label="Otras">{db.catsOtras.map(c=><option key={c}>{c}</option>)}</optgroup></select></F>
+      <optgroup label="Otras">{db.catsOtras.map(c=><option key={c} value={c}>{etiquetaCat(c)}</option>)}</optgroup></select></F>
     <F label="Detalle (opcional)"><input value={v.desc} onChange={e=>setV({...v,desc:e.target.value})} placeholder="Ej: PedidosYa pizza" /></F>
     <F label="Fecha"><input type="date" value={v.fecha} onChange={e=>setV({...v,fecha:e.target.value})} /></F>
     {tarjeta&&<label className="check"><input type="checkbox" checked={v.tercero} onChange={e=>setV({...v,tercero:e.target.checked})} /> Lo paga otra persona (no cuenta como egreso mío)</label>}
     <div className="btns"><button className="btn pri" onClick={ok}>Guardar egreso</button>
-      {ed.id&&<button className="btn danger" onClick={()=>{let d={...db}; if(ed.kind==='mov') d.movs=d.movs.filter(x=>x.id!==ed.id); else d.consumos=d.consumos.filter(x=>x.id!==ed.id); save(d); onClose();}}>Eliminar</button>}</div>
+      {ed.id&&<button className="btn danger" onClick={()=>{let d={...db}; if(ed.kind==='mov'){ const o=db.movs.find(x=>x.id===ed.id)||{}; d.movs=d.movs.filter(x=>x.id!==ed.id); if(o.recKey) d=liberarOcurr(d,o.recKey); } else d.consumos=d.consumos.filter(x=>x.id!==ed.id); save(d); onClose();}}>Eliminar</button>}</div>
+    {ed.kind==='mov'&&(db.movs.find(x=>x.id===ed.id)||{}).recKey&&<div className="muted">Es el pago de un recurrente. Si lo eliminás, ese pago vuelve a quedar pendiente.</div>}
   </div></Sheet>;
 }
 
@@ -649,6 +675,8 @@ function Prestamos({db,abrir,todos}){
 
 const TIPOS_ING=['Sueldo','Bono laboral','Aguinaldo','Evento musical','Ingreso extra'];
 const sueldosAbiertos = (db,extra) => ocurrencias(db,db.fechaInicio,addD(hoyStr(),42)).filter(o=>o.rec.tipo==='ingreso'&&(o.estado==='pendiente'||o.key===extra));
+// Un pago de recurrente eliminado vuelve a quedar pendiente (solo gastos: los sueldos usan quitarCierre)
+function liberarOcurr(d,key){ if(!key||!d.ocurr[key]||key.startsWith('sueldo|')) return d; const o={...d.ocurr}; delete o[key]; return {...d,ocurr:o}; }
 function quitarCierre(d,key){ if(!key||!d.ocurr[key]) return d; const x={...d.ocurr[key]}; delete x.estado; delete x.movId; delete x.cerrado; return {...d,ocurr:{...d.ocurr,[key]:x}}; }
 
 function FormIngreso({db,save,onClose,inicial}){
@@ -678,7 +706,7 @@ function FormIngreso({db,save,onClose,inicial}){
       <label className="check"><input type="radio" checked={!v.cerrar} onChange={()=>setV({...v,cerrar:false})} /> Lo que falta lo cobro después</label>
       <label className="check"><input type="radio" checked={v.cerrar} onChange={()=>setV({...v,cerrar:true})} /> Doy este sueldo por cerrado</label></div>}
     <F label="Entra en"><SelMedio db={db} soloCuentas value={v.cuenta} onChange={x=>setV({...v,cuenta:x})} /></F>
-    {!ed.id&&<F label="¿Va a alguna caja?"><select value={v.caja} onChange={e=>setV({...v,caja:e.target.value})}><option value="">No, queda disponible</option>{db.cajas.map(c=><option key={c.id} value={c.id}>Todo a {c.nombre}</option>)}</select></F>}
+    {!ed.id&&<F label="¿Va a alguna caja?"><select value={v.caja} onChange={e=>setV({...v,caja:e.target.value})}><option value="">No, queda disponible</option>{(db.cajas||[]).filter(c=>!esUSD(c)).map(c=><option key={c.id} value={c.id}>Todo a {c.nombre}</option>)}</select></F>}
     <F label="Detalle (opcional)"><input value={v.desc} onChange={e=>setV({...v,desc:e.target.value})} placeholder={v.subtipo==='Sueldo'?'Ej: adelanto':'Ej: Acústico Bar Irlanda'} /></F>
     <F label="Fecha"><input type="date" value={v.fecha} onChange={e=>setV({...v,fecha:e.target.value})} /></F>
     <div className="btns"><button className="btn pri" onClick={ok}>Guardar ingreso</button>
@@ -717,33 +745,87 @@ function FormTransfer({db,save,onClose}){
   </div></Sheet>;
 }
 
-function HistorialCaja({db,c,save}){
-  const ms=db.movs.filter(m=>m.caja===c.id&&(m.tipo==='aporte'||m.tipo==='retiro')).sort((a,b)=>b.fecha.localeCompare(a.fecha)||(b.ts||0)-(a.ts||0));
+function HistorialCaja({db,c,save,abrir}){
+  const ms=db.movs.filter(m=>m.caja===c.id&&esMovCaja(m)).sort((a,b)=>b.fecha.localeCompare(a.fecha)||(b.ts||0)-(a.ts||0));
   if(!ms.length) return <div className="empty">Todavía no hay movimientos en esta caja.</div>;
-  return <div style={{marginTop:4}}><div style={{fontWeight:700,fontSize:13,marginBottom:4}}>Historial</div>
-    {c.valorFecha&&<div className="mini" style={{marginBottom:4}}>Valor actualizado a mano el {fL(c.valorFecha)}.</div>}
-    {ms.slice(0,30).map(m=><div className="row" key={m.id}>
-      <div className="l"><div style={{fontSize:13}}>{m.tipo==='aporte'?'Aporte':'Retiro'}{m.motivo?` · ${m.motivo}`:''}</div><div className="s">{fL(m.fecha)} · {m.tipo==='aporte'?'desde':'a'} {nombreMedio(db,m.cuenta)}</div></div>
-      <span className={'amt '+(m.tipo==='aporte'?'pos':'neg')} style={{fontSize:13}}>{m.tipo==='aporte'?'+':'−'}{$(m.monto)}</span>
-      <button className="btn sm ghost" aria-label="Eliminar" onClick={()=>{ if(confirm(`¿Eliminar este ${m.tipo}? La plata vuelve ${m.tipo==='aporte'?'a la cuenta':'a la caja'}.`)) save({...db,movs:db.movs.filter(x=>x.id!==m.id)}); }}>🗑</button>
-    </div>)}
+  const titulo=m=>m.tipo==='aporte'?'Aporte':m.tipo==='retiro'?'Retiro':m.tipo==='compraUSD'?'Compra de dólares':m.tipo==='gasto'?m.desc:m.destino==='venta'?'Venta de dólares':m.destino==='resumen'?'Pago de resumen':'Retiro en billete';
+  const sub=m=>m.tipo==='compraUSD'?`desde ${nombreMedio(db,m.cuenta)} · ${$(m.monto)} a ${$(m.tc)}`:m.tipo==='retiroUSD'?(m.destino==='venta'?`a ${nombreMedio(db,m.cuenta)} · ${$(m.monto)} a ${$(m.tc)}`:m.destino==='resumen'?(m.desc||'tarjeta'):'efectivo'):m.tipo==='gasto'?'pagado con plata de la caja':`${m.tipo==='aporte'?'desde':'a'} ${nombreMedio(db,m.cuenta)}`;
+  const editable=m=>m.tipo==='compraUSD'||(m.tipo==='retiroUSD'&&m.destino!=='resumen');
+  const borrar=m=>{
+    if(m.tipo==='retiroUSD'&&m.destino==='resumen') return alert('Este retiro es parte del pago de un resumen. Para deshacerlo, eliminá el pago desde Movimientos.');
+    const txt=m.tipo==='compraUSD'?'¿Eliminar esta compra? Los pesos vuelven a la cuenta y los dólares salen de la caja.':m.tipo==='retiroUSD'?'¿Eliminar este retiro? Los dólares vuelven a la caja.':m.tipo==='gasto'?'¿Eliminar este pago? La plata vuelve a la caja y el recurrente queda pendiente.':`¿Eliminar este ${m.tipo}? La plata vuelve ${m.tipo==='aporte'?'a la cuenta':'a la caja'}.`;
+    if(!confirm(txt)) return; let d={...db,movs:db.movs.filter(x=>x.id!==m.id)}; if(m.recKey&&!db.movs.some(x=>x.id!==m.id&&x.recKey===m.recKey)) d=liberarOcurr(d,m.recKey); save(d); };
+  return <div style={{marginTop:4}}><div style={{fontWeight:700,fontSize:13,marginBottom:4}}>Historial {ms.some(editable)&&<span className="mini" style={{fontWeight:400}}>· tocá una compra o un retiro para editarlo</span>}</div>
+    {c.valorFecha&&<div className="mini" style={{marginBottom:4}}>{c.valorInicial!=null&&!c.valorEditado?'Saldo inicial cargado':'Valor actualizado a mano'} el {fL(c.valorFecha)}.</div>}
+    {ms.slice(0,40).map(m=>{ const dl=deltaCaja(m); return <div className="row" key={m.id}>
+      <div className="l" style={{cursor:editable(m)?'pointer':'default'}} onClick={()=>editable(m)&&abrir&&abrir('movUSD',{mov:m})}><div style={{fontSize:13}}>{titulo(m)}{m.motivo?` · ${m.motivo}`:''}</div><div className="s">{fL(m.fecha)} · {sub(m)}</div></div>
+      <span className={'amt '+(dl>=0?'pos':'neg')} style={{fontSize:13}}>{dl>=0?'+':'−'}{$caja(c,Math.abs(dl))}</span>
+      <button className="btn sm ghost" aria-label="Eliminar" onClick={()=>borrar(m)}>🗑</button>
+    </div>; })}
   </div>;
 }
 
-function FormCaja({db,save,onClose,cajaId,accion:acc0,monto:monto0,desc:desc0,semana}){
-  const [cid,setCid]=useState(cajaId||'ahorro');
-  const c=(db.cajas||[]).find(x=>x.id===cid)||db.cajas[0];
+function NombreCaja({db,save,c}){
+  const [n,setN]=useState(c.nombre);
+  const cambio=n.trim()&&n.trim()!==c.nombre;
+  return <F label="Nombre de la caja"><div style={{display:'flex',gap:8}}><input value={n} onChange={e=>setN(e.target.value)} style={{flex:1,minWidth:0}} />
+    <button className="btn" disabled={!cambio} onClick={()=>{ save({...db,cajas:db.cajas.map(x=>x.id===c.id?{...x,nombre:n.trim()}:x)}); }}>Guardar nombre</button></div></F>;
+}
+
+function EliminarCaja({db,save,onClose,c}){
+  const borrar=()=>{
+    const st=estadoCaja(db,c);
+    if(Math.abs(st.valor)>=(esUSD(c)?0.01:1)) return alert(`Esta caja todavía tiene ${$caja(c,st.valor)}. Primero ${esUSD(c)?'retirá o vendé los dólares':'retirá la plata a una cuenta'} y después eliminala.`);
+    const rs=db.recurrentes.filter(r=>r.medio==='caja:'+c.id||r.cajaRespaldo===c.id);
+    if(rs.length) return alert(`La usa${rs.length>1?'n':''} ${rs.map(r=>r.nombre).join(', ')}. Cambiá de dónde se paga${rs.length>1?'n':''} antes de eliminarla.`);
+    if(!confirm(`¿Eliminar la caja ${c.nombre}? El historial de movimientos queda registrado.`)) return;
+    save({...db,cajas:db.cajas.filter(x=>x.id!==c.id)}); onClose(); };
+  return <button className="btn danger sm" style={{justifySelf:'start'}} onClick={borrar}>Eliminar caja</button>;
+}
+
+function FormNuevaCaja({db,save,onClose,abrir}){
+  const [v,setV]=useState({nombre:'',moneda:'ARS',inicial:''});
+  const ok=()=>{ const nombre=v.nombre.trim(); if(!nombre) return alert('Ponele un nombre a la caja.');
+    const ini=num(v.inicial); const usd=v.moneda==='USD'; const ts=nextTs(db);
+    const c={id:uid(),nombre,tipo:usd?'usd':'ahorro',color:usd?'var(--pos)':'var(--ahorro)',montoSemanal:0,valor:ini>0?ini:null,valorTs:ini>0?ts:0};
+    if(usd) c.moneda='USD';
+    if(ini>0){ c.valorInicial=ini; c.valorFecha=hoyStr(); }
+    save({...db,cajas:[...(db.cajas||[]),c]}); abrir('ahorro',{cajaId:c.id}); };
+  return <Sheet title="Nueva caja" onClose={onClose}><div className="form">
+    <F label="Nombre"><input value={v.nombre} onChange={e=>setV({...v,nombre:e.target.value})} placeholder={v.moneda==='USD'?'Ej: Dólares':'Ej: Ahorro'} autoFocus /></F>
+    <F label="Moneda"><div className="seg">{[['ARS','Pesos'],['USD','Dólares (U$S)']].map(([k,l])=><button key={k} className={v.moneda===k?'on':''} onClick={()=>setV({...v,moneda:k})}>{l}</button>)}</div></F>
+    <F label={`Lo que ya tenés guardado${v.moneda==='USD'?' (en U$S)':''} (opcional)`}><MontoInput value={v.inicial} onChange={x=>setV({...v,inicial:x})} /></F>
+    <div className="muted">{v.moneda==='USD'?'Es plata que ya tenías: no sale de tus cuentas. Los dólares que compres desde ahora se cargan con "Comprar U$S" y se descuentan de la cuenta.':'Es plata que ya tenías: no sale de tus cuentas. Lo que separes desde ahora se carga con "Aportar".'}</div>
+    <button className="btn pri" onClick={ok}>Crear caja</button>
+  </div></Sheet>;
+}
+
+function FormCaja(props){
+  const {db,onClose,abrir,cajaId}=props;
+  const cajas=db.cajas||[];
+  const [cid,setCid]=useState(cajas.some(x=>x.id===cajaId)?cajaId:(cajas.find(x=>x.id==='ahorro')||cajas[0]||{}).id);
+  if(!cajas.length) return <FormNuevaCaja {...props} />;
+  const c=cajas.find(x=>x.id===cid)||cajas[0];
+  return <Sheet title={c.nombre} onClose={onClose}><div className="form">
+    {!cajaId&&<div className="seg">{cajas.map(x=><button key={x.id} className={c.id===x.id?'on':''} onClick={()=>setCid(x.id)}>{x.nombre}</button>)}<button onClick={()=>abrir('nuevaCaja')}>+ Nueva</button></div>}
+    {esUSD(c)?<CajaUSD key={c.id} {...props} c={c} mov={null} />:<CajaPesos key={c.id} {...props} c={c} />}
+    <NombreCaja key={'n'+c.id} db={db} save={props.save} c={c} />
+    <HistorialCaja db={db} c={c} save={props.save} abrir={abrir} />
+    <EliminarCaja db={db} save={props.save} onClose={onClose} c={c} />
+  </div></Sheet>;
+}
+
+function CajaPesos({db,save,onClose,c,accion:acc0,monto:monto0,desc:desc0,semana}){
   const st=estadoCaja(db,c);
   const sug=aporteSugerido(db,c,hoyStr());
-  const [v,setV]=useState({accion:acc0||'aportar',monto:monto0??(sug||''),cuenta:c.cuentaAporte||'bbva',fecha:hoyStr(),motivo:'',reponer:false,valor:Math.round(st.valor),nombre:c.nombre});
+  const [v,setV]=useState({accion:acc0||'aportar',monto:monto0??(sug||''),cuenta:c.cuentaAporte||'bbva',fecha:hoyStr(),motivo:'',reponer:false,valor:Math.round(st.valor)});
   const jubi=c.tipo==='jubilacion';
   const updCaja=(d,patch)=>({...d,cajas:d.cajas.map(x=>x.id===c.id?{...x,...patch}:x)});
   const ok=()=>{
     let d={...db};
-    if(v.nombre.trim()&&v.nombre.trim()!==c.nombre) d=updCaja(d,{nombre:v.nombre.trim()});
     const m=num(v.monto);
     if(v.accion==='aportar'){ if(m<=0) return;
-      d.movs=[...d.movs,{id:uid(),ts:nextTs(db),fecha:v.fecha,tipo:'aporte',caja:c.id,cuenta:v.cuenta,monto:m,desc:desc0||`Aporte a ${v.nombre||c.nombre}`}];
+      d.movs=[...d.movs,{id:uid(),ts:nextTs(db),fecha:v.fecha,tipo:'aporte',caja:c.id,cuenta:v.cuenta,monto:m,desc:desc0||`Aporte a ${c.nombre}`}];
       if(jubi&&(c.reponer||0)>0){ const base=aporteSugerido(db,{...c,reponer:0},v.fecha); d=updCaja(d,{reponer:Math.max(0,(c.reponer||0)-Math.max(0,m-base))}); }
       d=updCaja(d,{cuentaAporte:v.cuenta});
       if(semana) d.decisiones={...d.decisiones,['sobrante|'+semana]:'apartado'};
@@ -751,15 +833,14 @@ function FormCaja({db,save,onClose,cajaId,accion:acc0,monto:monto0,desc:desc0,se
       if(jubi&&!v.motivo.trim()) return alert('Contá para qué la sacás. Queda registrado en la caja.');
       if(m>st.valor+1&&!confirm('Es más de lo que hay en la caja. ¿Seguir igual?')) return;
       if(jubi&&!confirm(`Vas a sacar ${$(m)} de tu ${c.nombre}. Es plata para tu jubilación: ¿seguro?`)) return;
-      d.movs=[...d.movs,{id:uid(),ts:nextTs(db),fecha:v.fecha,tipo:'retiro',caja:c.id,cuenta:v.cuenta,monto:m,motivo:v.motivo.trim(),desc:`Retiro de ${v.nombre||c.nombre}`}];
+      d.movs=[...d.movs,{id:uid(),ts:nextTs(db),fecha:v.fecha,tipo:'retiro',caja:c.id,cuenta:v.cuenta,monto:m,motivo:v.motivo.trim(),desc:`Retiro de ${c.nombre}`}];
       if(jubi&&v.reponer) d=updCaja(d,{reponer:(c.reponer||0)+m});
-    } else if(v.accion==='valor'){ d=updCaja(d,{valor:num(v.valor),valorTs:nextTs(db),valorFecha:hoyStr()}); }
+    } else if(v.accion==='valor'){ d=updCaja(d,{valor:num(v.valor),valorTs:nextTs(db),valorFecha:hoyStr(),valorEditado:true}); }
     save(d); onClose(); };
-  return <Sheet title={c.nombre} onClose={onClose}><div className="form">
-    {!cajaId&&<div className="seg">{db.cajas.map(x=><button key={x.id} className={cid===x.id?'on':''} onClick={()=>{setCid(x.id); const sx=aporteSugerido(db,x,hoyStr()); setV({...v,nombre:x.nombre,monto:sx||'',valor:Math.round(estadoCaja(db,x).valor),cuenta:x.cuentaAporte||v.cuenta});}}>{x.nombre}</button>)}</div>}
+  return <>
     <div className="caja" style={{marginBottom:0}}>
       <div className="top2"><span className="muted">Valor actual</span><span className="val" style={{color:c.color}}>{$(st.valor)}</span></div>
-      <div className="barline"><span>Aportado neto {$(st.neto)}</span><span className={st.rendimiento>=0?'pos':'neg'}>{st.rendimiento?`Rendimiento ${$s(st.rendimiento)} (${st.rendPct.toFixed(1)}%)`:''}</span></div>
+      <div className="barline"><span>{c.valorInicial?`Inicial ${$(c.valorInicial)} + aportes netos ${$(st.neto)}`:`Aportado neto ${$(st.neto)}`}</span><span className={st.rendimiento>=0?'pos':'neg'}>{st.rendimiento?`Rendimiento ${$s(st.rendimiento)} (${st.rendPct.toFixed(1)}%)`:''}</span></div>
       {st.retirado>0&&<div className="mini">Retiraste {$(st.retirado)} en total{jubi&&c.reponer>0?` · falta reponer ${$(c.reponer)}`:''}</div>}
     </div>
     <div className="seg">{[['aportar','Aportar'],['retirar','Retirar'],['valor','Actualizar valor']].map(([k,l])=><button key={k} className={v.accion===k?'on':''} onClick={()=>setV({...v,accion:k,monto:k==='aportar'?(sug||''):''})}>{l}</button>)}</div>
@@ -773,30 +854,98 @@ function FormCaja({db,save,onClose,cajaId,accion:acc0,monto:monto0,desc:desc0,se
       {jubi&&<div className="alert w"><div className="b">Esta plata es para tu jubilación. Retirala solo si es un imprevisto de verdad.</div></div>}
       <F label="Monto"><MontoInput value={v.monto} onChange={x=>setV({...v,monto:x})} /></F>
       <F label="Va a"><SelMedio db={db} soloCuentas value={v.cuenta} onChange={x=>setV({...v,cuenta:x})} /></F>
-      {jubi&&<F label="¿Para qué?"><input value={v.motivo} onChange={e=>setV({...v,motivo:e.target.value})} placeholder="Ej: arreglo del auto" /></F>}
+      <F label={jubi?'¿Para qué?':'¿Para qué? (opcional)'}><input value={v.motivo} onChange={e=>setV({...v,motivo:e.target.value})} placeholder="Ej: arreglo del auto" /></F>
       {jubi&&<label className="check"><input type="checkbox" checked={v.reponer} onChange={e=>setV({...v,reponer:e.target.checked})} /> Lo voy a reponer (se suma a los próximos aportes)</label>}
       <F label="Fecha"><input type="date" value={v.fecha} onChange={e=>setV({...v,fecha:e.target.value})} /></F></>}
     {v.accion==='valor'&&<>
       <div className="muted">Poné lo que ves hoy en el frasco o en el broker. La diferencia con lo que aportaste queda como rendimiento.</div>
       <F label="Valor actual"><MontoInput value={v.valor} onChange={x=>setV({...v,valor:x})} /></F></>}
-    <F label="Nombre de la caja"><input value={v.nombre} onChange={e=>setV({...v,nombre:e.target.value})} /></F>
     <button className="btn pri" onClick={ok}>{v.accion==='aportar'?'Registrar aporte':v.accion==='retirar'?'Registrar retiro':'Guardar valor'}</button>
-    <HistorialCaja db={db} c={c} save={save} />
-  </div></Sheet>;
+  </>;
+}
+
+// Caja en dólares: compra (sale de una cuenta en pesos) y retiro (en billete o vendiendo a pesos). Editable.
+function CajaUSD({db,save,onClose,c,mov}){
+  const ed=mov||null; const st=estadoCaja(db,c); const dol=dolarHoy(db);
+  const [v,setV]=useState(ed?{accion:ed.tipo==='compraUSD'?'comprar':'retirar',usd:String(ed.usd).replace('.',','),tc:ed.tc||dol||'',cuenta:ed.cuenta||'bbva',destino:ed.destino||'billete',motivo:ed.motivo||'',fecha:ed.fecha}
+    :{accion:'comprar',usd:'',tc:dol||'',cuenta:'bbva',destino:'billete',motivo:'',fecha:hoyStr()});
+  const u=num(v.usd), tc=num(v.tc), pesos=Math.round(u*tc*100)/100;
+  const disponible=st.valor-(ed?deltaCaja(ed):0);
+  const ok=()=>{ if(u<=0) return alert('Cargá cuántos dólares.');
+    let mv;
+    if(v.accion==='comprar'){ if(tc<=0) return alert('Cargá el tipo de cambio.');
+      mv={tipo:'compraUSD',cuenta:v.cuenta,usd:u,tc,monto:pesos,desc:`Compra de ${$u(u)} (${nombreCaja(db,c.id)})`}; }
+    else { if(u>disponible+0.005&&!confirm(`En la caja hay ${$u(disponible)}. ¿Seguir igual?`)) return;
+      if(v.destino==='venta'){ if(tc<=0) return alert('Cargá a cuánto los vendiste.');
+        mv={tipo:'retiroUSD',destino:'venta',cuenta:v.cuenta,usd:u,tc,monto:pesos,motivo:v.motivo.trim(),desc:`Venta de ${$u(u)} (${nombreCaja(db,c.id)})`}; }
+      else mv={tipo:'retiroUSD',destino:'billete',usd:u,monto:0,motivo:v.motivo.trim(),desc:`Retiro de ${$u(u)} en billete (${nombreCaja(db,c.id)})`}; }
+    const full={...mv,id:ed?ed.id:uid(),ts:ed?ed.ts:nextTs(db),fecha:v.fecha,caja:c.id};
+    save({...db,movs:[...db.movs.filter(x=>!ed||x.id!==ed.id),full]}); onClose(); };
+  const borrar=()=>{ if(!confirm(ed.tipo==='compraUSD'?'¿Eliminar esta compra? Los pesos vuelven a la cuenta y los dólares salen de la caja.':'¿Eliminar este retiro? Los dólares vuelven a la caja.')) return; save({...db,movs:db.movs.filter(x=>x.id!==ed.id)}); onClose(); };
+  return <>
+    {!ed&&<div className="caja" style={{marginBottom:0}}>
+      <div className="top2"><span className="muted">Tenés</span><span className="val" style={{color:c.color}}>{$u(st.valor)}</span></div>
+      <div className="barline"><span>{dol?`≈ ${$(st.valor*dol)} al dólar BNA de hoy (${$(dol)})`:'Cargá la cotización del dólar en Ajustes para verlo en pesos.'}</span></div>
+    </div>}
+    {!ed&&<div className="seg">{[['comprar','Comprar U$S'],['retirar','Retirar U$S']].map(([k,l])=><button key={k} className={v.accion===k?'on':''} onClick={()=>setV({...v,accion:k})}>{l}</button>)}</div>}
+    <F label="Dólares (U$S)"><MontoInput value={v.usd} onChange={x=>setV({...v,usd:x})} autoFocus={!ed} /></F>
+    {v.accion==='comprar'&&<>
+      <div className="two"><F label="Tipo de cambio"><MontoInput value={v.tc} onChange={x=>setV({...v,tc:x})} /></F>
+        <F label="Sale de"><SelMedio db={db} soloCuentas value={v.cuenta} onChange={x=>setV({...v,cuenta:x})} /></F></div>
+      <div className="row"><span className="l">Pesos que salen de {nombreMedio(db,v.cuenta)}</span><b>{$(pesos)}</b></div>
+      <div className="muted">No cuenta como egreso: los pesos pasan a la caja en dólares.</div></>}
+    {v.accion==='retirar'&&<>
+      <F label="¿Qué hacés con los dólares?"><div className="seg">{[['billete','Me los llevo en billete'],['venta','Los vendo a pesos']].map(([k,l])=><button key={k} className={v.destino===k?'on':''} onClick={()=>setV({...v,destino:k})}>{l}</button>)}</div></F>
+      {v.destino==='venta'&&<><div className="two"><F label="Tipo de cambio"><MontoInput value={v.tc} onChange={x=>setV({...v,tc:x})} /></F>
+        <F label="Entran en"><SelMedio db={db} soloCuentas value={v.cuenta} onChange={x=>setV({...v,cuenta:x})} /></F></div>
+        <div className="row"><span className="l">Pesos que entran</span><b>{$(pesos)}</b></div></>}
+      {v.destino==='billete'&&<div className="muted">Salen de la caja y no tocan tus cuentas en pesos (para el viaje o efectivo).</div>}
+      <F label="¿Para qué? (opcional)"><input value={v.motivo} onChange={e=>setV({...v,motivo:e.target.value})} placeholder="Ej: vacaciones" /></F>
+      {!ed&&<div className="mini">Para pagar la parte en dólares de un resumen, tocá Pagar en el resumen y elegí esta caja.</div>}</>}
+    <F label="Fecha"><input type="date" value={v.fecha} onChange={e=>setV({...v,fecha:e.target.value})} /></F>
+    <div className="btns"><button className="btn pri" onClick={ok}>{ed?'Guardar cambios':v.accion==='comprar'?'Registrar compra':'Registrar retiro'}</button>
+      {ed&&<button className="btn danger" onClick={borrar}>Eliminar</button>}</div>
+  </>;
+}
+function FormMovUSD(props){
+  const c=(props.db.cajas||[]).find(x=>x.id===props.mov.caja);
+  if(!c) return <Sheet title="Movimiento en dólares" onClose={props.onClose}><div className="empty">La caja de este movimiento ya no existe.</div></Sheet>;
+  return <Sheet title={props.mov.tipo==='compraUSD'?'Editar compra de dólares':'Editar retiro de dólares'} onClose={props.onClose}><div className="form"><CajaUSD {...props} c={c} /></div></Sheet>;
 }
 
 function FormPagarRec({db,save,onClose,oc}){
-  const [v,setV]=useState({monto:Math.round(oc.monto),cuenta:oc.rec.medio,fecha:hoyStr()});
-  const ok=()=>{ const m=num(v.monto); if(m<=0) return; const id=uid();
-    save({...db,movs:[...db.movs,{id,fecha:v.fecha,tipo:'gasto',monto:m,cuenta:v.cuenta,desc:oc.rec.nombre+(oc.rec.frec==='mensual'?` ${MESES[pd(oc.prog).getMonth()]}`:''),cat:oc.rec.grupo==='vivienda'?'Vivienda':(oc.rec.cat||oc.rec.nombre),recKey:oc.key}],
-      ocurr:{...db.ocurr,[oc.key]:{...(db.ocurr[oc.key]||{}),estado:'hecho',monto:m,fecha:v.fecha,movId:id}}}); onClose(); };
+  const desdeCaja=esCajaMedio(oc.rec.medio);
+  const [v,setV]=useState({monto:Math.round(oc.monto),cuenta:desdeCaja?'caja':oc.rec.medio,fecha:hoyStr()});
+  const cajaPpal=desdeCaja?(db.cajas||[]).find(c=>c.id===oc.rec.medio.slice(5)):null;
+  const respaldo=desdeCaja&&oc.rec.cajaRespaldo?(db.cajas||[]).find(c=>c.id===oc.rec.cajaRespaldo):null;
+  const m=num(v.monto);
+  const enPpal=cajaPpal?Math.max(0,estadoCaja(db,cajaPpal).valor):0;
+  const deCaja=Math.min(m,enPpal), falta=Math.max(0,m-deCaja);
+  const desc=oc.rec.nombre+(oc.rec.frec==='mensual'?` ${MESES[pd(oc.prog).getMonth()]}`:'');
+  const cat=oc.rec.grupo==='vivienda'?'Vivienda':(oc.rec.cat||oc.rec.nombre);
+  const ok=()=>{ if(m<=0) return; const id=uid(); let movs=[...db.movs];
+    if(desdeCaja&&v.cuenta==='caja'){
+      if(!cajaPpal) return alert('La caja de este recurrente ya no existe. Cambiala en Recurrentes.');
+      if(falta>0&&!respaldo&&!confirm(`En ${cajaPpal.nombre} hay ${$(enPpal)}. Va a quedar en negativo. ¿Seguir igual?`)) return;
+      const ts=nextTs(db);
+      const p1=respaldo?deCaja:m;
+      if(p1>0) movs.push({id,ts,fecha:v.fecha,tipo:'gasto',caja:cajaPpal.id,monto:p1,desc,cat,recKey:oc.key});
+      if(respaldo&&falta>0) movs.push({id:p1>0?uid():id,ts:ts+1,fecha:v.fecha,tipo:'gasto',caja:respaldo.id,monto:falta,desc:`${desc} (lo que faltó en ${cajaPpal.nombre})`,cat,recKey:oc.key});
+    } else movs.push({id,fecha:v.fecha,tipo:'gasto',monto:m,cuenta:v.cuenta,desc,cat,recKey:oc.key});
+    save({...db,movs,ocurr:{...db.ocurr,[oc.key]:{...(db.ocurr[oc.key]||{}),estado:'hecho',monto:m,fecha:v.fecha,movId:id}}}); onClose(); };
   return <Sheet title={`Pagar ${oc.rec.nombre}`} onClose={onClose}><div className="form">
     <div className="muted">Monto proyectado: {$(oc.monto)}{oc.rec.estim==='ultimo'?' (último monto pagado)':''}. Cargá el monto real.</div>
     <F label="Monto real"><MontoInput value={v.monto} onChange={x=>setV({...v,monto:x})} autoFocus /></F>
-    <F label="Pagado desde"><SelMedio db={db} soloCuentas value={v.cuenta} onChange={x=>setV({...v,cuenta:x})} /></F>
+    {desdeCaja?<F label="Pagado desde"><select value={v.cuenta} onChange={e=>setV({...v,cuenta:e.target.value})}>
+        <option value="caja">{cajaPpal?cajaPpal.nombre:'Caja eliminada'}{respaldo?` (y si no alcanza, ${respaldo.nombre})`:''}</option>
+        <optgroup label="Otra cuenta">{db.cuentas.map(c=><option key={c.id} value={c.id}>{c.nombre}</option>)}</optgroup></select></F>
+      :<F label="Pagado desde"><SelMedio db={db} soloCuentas value={v.cuenta} onChange={x=>setV({...v,cuenta:x})} /></F>}
+    {desdeCaja&&v.cuenta==='caja'&&cajaPpal&&m>0&&(falta>0
+      ?<div className={'alert '+(respaldo?'w':'d')}><div className="b">{respaldo?<>En {cajaPpal.nombre} hay {$(enPpal)}. Salen {$(deCaja)} de ahí y los {$(falta)} que faltan de {respaldo.nombre} ({$(estadoCaja(db,respaldo).valor)} disponibles).</>:<>En {cajaPpal.nombre} hay {$(enPpal)}: faltan {$(falta)}. Elegí una caja de respaldo en el recurrente o pagalo desde una cuenta.</>}</div></div>
+      :<div className="mini">Sale de {cajaPpal.nombre} (quedan {$(enPpal-m)}). No toca tus cuentas.</div>)}
     <F label="Fecha"><input type="date" value={v.fecha} onChange={e=>setV({...v,fecha:e.target.value})} /></F>
     <div className="btns"><button className="btn pri" onClick={ok}>Registrar pago</button>
-      <button className="btn" onClick={()=>{save({...db,ocurr:{...db.ocurr,[oc.key]:{estado:'omitido'}}});onClose();}}>Este mes no corresponde</button></div>
+      <button className="btn" onClick={()=>{save({...db,ocurr:{...db.ocurr,[oc.key]:{estado:'omitido'}}});onClose();}}>{oc.rec.frec==='mensual'?'Este mes no corresponde':'Esta vez no corresponde'}</button></div>
   </div></Sheet>;
 }
 
@@ -1100,21 +1249,35 @@ function FormConfirmar({db,save,onClose,t,r,tot,rsAll}){
 
 function FormPagarResumen({db,save,onClose,t,r,tot,rsAll}){
   const dol=dolarHoy(db);
-  const [v,setV]=useState({monto:Math.round(tot.pesos),usd:String(Math.round(tot.usd*100)/100).replace('.',','),pesosUSD:Math.round(tot.usd*dol),cuenta:t.cuentaPago,fecha:hoyStr(),reintegro:tot.terceros>0,cuentaReint:t.cuentaPago});
-  const ok=()=>{ const m=num(v.monto), mu=num(v.usd), pu=tot.usd>0?num(v.pesosUSD):0; if(m<0||mu<0) return;
-    const movs=[...db.movs]; const tercerosPagados=tot.terceros>0?tot.terceros:0;
-    movs.push({id:uid(),fecha:v.fecha,tipo:'pagoResumen',monto:m+pu+tercerosPagados,montoPropio:m+pu,pagoUSD:mu,pesosUSD:pu,cuenta:v.cuenta,tarjeta:t.id,resumenId:r.id,desc:`Pago resumen ${t.nombre} (${fC(r.vencimiento)})${mu?` · incluye ${$u(mu)}`:''}`});
+  const cajasUSD=(db.cajas||[]).filter(esUSD);
+  const [v,setV]=useState({monto:Math.round(tot.pesos),usd:String(Math.round(tot.usd*100)/100).replace('.',','),pesosUSD:Math.round(tot.usd*dol),cuenta:t.cuentaPago,fecha:hoyStr(),reintegro:tot.terceros>0,cuentaReint:t.cuentaPago,cajaUSD:'',planZ:false,cuotasZ:3});
+  const sig=rsAll[rsAll.findIndex(x=>x.id===r.id)+1];
+  const m0=num(v.monto), faltaPesos=Math.max(0,Math.round((tot.pesos-m0)*100)/100);
+  const ok=()=>{ const m=num(v.monto), mu=num(v.usd); const conCaja=tot.usd>0&&mu>0&&!!v.cajaUSD; const pu=tot.usd>0&&!conCaja?num(v.pesosUSD):0; if(m<0||mu<0) return;
+    if(conCaja){ const cj=cajasUSD.find(c=>c.id===v.cajaUSD); const hay=cj?estadoCaja(db,cj).valor:0; if(mu>hay+0.005&&!confirm(`En ${cj?.nombre} hay ${$u(hay)}. ¿Seguir igual?`)) return; }
+    const zeta=v.planZ&&faltaPesos>0&&!!sig; const cz=Math.max(1,parseInt(v.cuotasZ)||3);
+    const movs=[...db.movs]; const tercerosPagados=tot.terceros>0?tot.terceros:0; const pagoId=uid();
+    movs.push({id:pagoId,fecha:v.fecha,tipo:'pagoResumen',monto:m+pu+tercerosPagados,montoPropio:m+pu,pagoUSD:mu,pesosUSD:pu,usdDesdeCaja:conCaja?v.cajaUSD:undefined,planZ:zeta?faltaPesos:undefined,cuenta:v.cuenta,tarjeta:t.id,resumenId:r.id,desc:`Pago resumen ${t.nombre} (${fC(r.vencimiento)})${mu?` · incluye ${$u(mu)}${conCaja?' de la caja':''}`:''}${zeta?` · ${$(faltaPesos)} a Plan Z`:''}`});
+    if(conCaja) movs.push({id:uid(),ts:nextTs(db),fecha:v.fecha,tipo:'retiroUSD',destino:'resumen',caja:v.cajaUSD,usd:mu,monto:0,pagoId,desc:`Resumen ${t.nombre} (${fC(r.vencimiento)})`});
     if(tercerosPagados&&v.reintegro) movs.push({id:uid(),fecha:v.fecha,tipo:'reintegro',monto:tercerosPagados,cuenta:v.cuentaReint,desc:'Reintegro de terceros (consumos ajenos en la tarjeta)'});
-    let d={...db,movs}; d=updRes(d,t.id,r.id,{pagado:true,fechaPago:v.fecha,montoPagado:m,pagoUSD:mu,saldoImpago:Math.max(0,Math.round((tot.pesos-m)*100)/100),saldoImpagoUSD:Math.max(0,Math.round((tot.usd-mu)*100)/100)},rsAll);
+    let d={...db,movs};
+    if(zeta) d.consumos=[...d.consumos,{id:uid(),tarjeta:t.id,fecha:v.fecha,desc:`Plan Z resumen ${fC(r.vencimiento)}`,cat:'Otro',montoCuota:Math.round(faltaPesos/cz*100)/100,cuotas:cz,cuotasPagadas:0,resumenInicial:sig.id,planZ:true,previo:true,pagoId}];
+    d=updRes(d,t.id,r.id,{pagado:true,fechaPago:v.fecha,montoPagado:m,pagoUSD:mu,saldoImpago:zeta?0:faltaPesos,planZ:zeta?faltaPesos:undefined,saldoImpagoUSD:Math.max(0,Math.round((tot.usd-mu)*100)/100)},rsAll);
     save(d); onClose(); };
   const falta=num(v.monto)<tot.pesos-1||num(v.usd)<tot.usd-0.01;
   return <Sheet title={`Pagar resumen ${t.nombre}`} onClose={onClose}><div className="form">
     <div className="muted">Vence {fL(r.vencimiento)}. Tu parte: {textoResumen(tot)}{tot.terceros>0?` + ${$(tot.terceros)} de terceros`:''}.</div>
     <F label="Pago en pesos"><MontoInput value={v.monto} onChange={x=>setV({...v,monto:x})} autoFocus /></F>
+    {tot.usd>0&&cajasUSD.length>0&&<F label="Los dólares los pago con"><select value={v.cajaUSD} onChange={e=>setV({...v,cajaUSD:e.target.value})}>
+      <option value="">Pesos de la cuenta (compra en el momento)</option>
+      {cajasUSD.map(c=><option key={c.id} value={c.id}>{c.nombre} (tenés {$u(estadoCaja(db,c).valor)})</option>)}</select></F>}
     {tot.usd>0&&<div className="two"><F label="Pago en dólares"><MontoInput value={v.usd} onChange={x=>setV({...v,usd:x,pesosUSD:Math.round(num(x)*dol)})} /></F>
-      <F label="Te costaron (pesos)"><MontoInput value={v.pesosUSD} onChange={x=>setV({...v,pesosUSD:x})} /></F></div>}
-    {tot.usd>0&&<div className="mini">{dol?`Calculado al dólar BNA de hoy (${$(dol)}). Si los compraste a otro valor, corregilo.`:'Cargá la cotización del dólar en Ajustes.'}</div>}
-    {falta&&<div className="alert d"><div className="b">Pagar menos del total genera intereses (más de 6% mensual). Lo que no pagues pasa al próximo resumen.</div></div>}
+      {!v.cajaUSD&&<F label="Te costaron (pesos)"><MontoInput value={v.pesosUSD} onChange={x=>setV({...v,pesosUSD:x})} /></F>}</div>}
+    {tot.usd>0&&(v.cajaUSD?<div className="mini">Los dólares salen de la caja y la parte en pesos, de la cuenta.</div>:<div className="mini">{dol?`Calculado al dólar BNA de hoy (${$(dol)}). Si los compraste a otro valor, corregilo.`:'Cargá la cotización del dólar en Ajustes.'}</div>)}
+    {faltaPesos>1&&sig&&<label className="check"><input type="checkbox" checked={v.planZ} onChange={e=>setV({...v,planZ:e.target.checked})} /> Lo que falta ({$(faltaPesos)}) lo pasé a Plan Z</label>}
+    {v.planZ&&faltaPesos>1&&sig&&<><F label="Cuotas del Plan Z"><input inputMode="numeric" value={v.cuotasZ} onChange={e=>setV({...v,cuotasZ:e.target.value})} /></F>
+      <div className="mini">Quedan {Math.max(1,parseInt(v.cuotasZ)||3)} cuotas de {$(faltaPesos/Math.max(1,parseInt(v.cuotasZ)||3))} desde el resumen que vence el {fC(sig.vencimiento)}, en lugar de pasar como saldo impago.</div></>}
+    {falta&&!(v.planZ&&num(v.usd)>=tot.usd-0.01)&&<div className="alert d"><div className="b">Pagar menos del total genera intereses (más de 6% mensual). Lo que no pagues pasa al próximo resumen.</div></div>}
     <F label="Pagado desde"><SelMedio db={db} soloCuentas value={v.cuenta} onChange={x=>setV({...v,cuenta:x})} /></F>
     {tot.terceros>0&&<><label className="check"><input type="checkbox" checked={v.reintegro} onChange={e=>setV({...v,reintegro:e.target.checked})} /> Ya recibí la plata de los consumos de terceros</label>
       {v.reintegro&&<F label="La recibí en"><SelMedio db={db} soloCuentas value={v.cuentaReint} onChange={x=>setV({...v,cuentaReint:x})} /></F>}</>}
@@ -1130,8 +1293,9 @@ function Inicio({db,save,abrir}){
   const total=Object.values(s).reduce((a,b)=>a+b,0); const ahorro=totalCajas(db);
   const deuda=deudaTarjetas(db,hoy).total;
   const pos=db.cuentas.map(c=>Math.max(0,s[c.id])); const sp=pos.reduce((a,b)=>a+b,0)||1;
-  const recV=db.recurrentes.find(r=>r.id==='varios'), recC=db.recurrentes.find(r=>r.id==='comida');
-  const pv=recV?presupuestoSemanas(db,recV,hoyIni)[hoyIni]:null, pc=recC?presupuestoSemanas(db,recC,hoyIni)[hoyIni]:null;
+  const recV=db.recurrentes.find(r=>r.id==='varios'&&r.tipo==='presupuesto'&&r.activo!==false);
+  const pv=recV?presupuestoSemanas(db,recV,hoyIni)[hoyIni]:null;
+  const pg=podesGastar(db,pv);
   const diasRest=diffD(hoy,addD(hoyIni,6))+1;
   const alerts=[];
   // sueldos para confirmar
@@ -1142,7 +1306,7 @@ function Inicio({db,save,abrir}){
       ['Todavía no',()=>abrir('moverCobro',{oc:o})]]}));
   // aportes de la semana a las cajas (cuando ya cobraste)
   const cobroSemana=db.movs.some(m=>m.tipo==='ingreso'&&m.subtipo==='Sueldo'&&m.fecha>=hoyIni&&m.fecha<=addD(hoyIni,6));
-  if(cobroSemana) (db.cajas||[]).forEach(c=>{ const sug=aporteSugerido(db,c,hoyIni); if(sug<=0) return;
+  if(cobroSemana) (db.cajas||[]).filter(c=>!esUSD(c)).forEach(c=>{ const sug=aporteSugerido(db,c,hoyIni); if(sug<=0) return;
     if(db.movs.some(m=>m.tipo==='aporte'&&m.caja===c.id&&m.fecha>=hoyIni&&m.fecha<=addD(hoyIni,6))) return;
     if((db.decisiones||{})[`aporte|${c.id}|${hoyIni}`]) return;
     alerts.push({k:'ap'+c.id,cls:'i',h:c.tipo==='jubilacion'?`Separá el ${c.pct}% para tu jubilación: ${$(sug)}`:`Separá tu ahorro de la semana: ${$(sug)}`,
@@ -1209,7 +1373,10 @@ function Inicio({db,save,abrir}){
     <div className="card">
       <h2>Esta semana <span className="muted">lun {fC(hoyIni)} al dom {fC(addD(hoyIni,6))}</span></h2>
       {pv&&<Bar label="Gastos varios" usado={pv.gastado} tope={pv.presupuesto} nota={pv.descuento?`${$(pv.base)} − ${$(pv.descuento)} de la semana pasada`:(pv.gastado<pv.presupuesto?`unos ${$((pv.presupuesto-pv.gastado)/diasRest)} por día hasta el domingo`:'se descuenta la próxima semana')} />}
-      {pc&&<Bar label="Comida del mediodía" usado={pc.gastado} tope={pc.presupuesto} nota="" />}
+      {pg&&<div className={'alert '+(pg.monto>0?'i':'d')} style={{marginBottom:8}}><div className="h">Podés gastar hoy: {$(pg.monto)}</div>
+        <div className="b">{pg.faltante>0?<>Hasta el cobro del {fL(pg.hasta)} no te alcanza para los pagos: faltan {$(pg.faltante)}{pg.cuando?` (el ${fL(pg.cuando)})`:''}.</>
+          :pg.limitaSaldo?<>Es lo que te queda libre en las cuentas sin dejar de cubrir los pagos hasta el cobro del {fL(pg.hasta)}.</>
+          :<>Lo que te queda de varios esta semana. Los pagos hasta el cobro del {fL(pg.hasta)} están cubiertos.</>}</div></div>}
       <div className="mini">Las compras con tarjeta también cuentan: la plata ya está comprometida.</div>
     </div>
     {alerts.length>0&&<div className="card"><h2>Avisos</h2>
@@ -1219,12 +1386,27 @@ function Inicio({db,save,abrir}){
   </div>;
 }
 function Cajas({db,abrir}){
-  const ic={ahorro:'🐷',jubilacion:'🏖'};
-  return <div className="cajas-line">{(db.cajas||[]).map(c=>{ const st=estadoCaja(db,c);
-    return <button key={c.id} onClick={()=>abrir('ahorro',{cajaId:c.id})} aria-label={`${c.nombre}: ${$(st.valor)}`}>
+  const ic={ahorro:'🐷',jubilacion:'🏖',usd:'💵'};
+  return <div className="cajas-line">{(db.cajas||[]).map(c=>{ const st=estadoCaja(db,c); const usd=esUSD(c);
+    return <button key={c.id} onClick={()=>abrir('ahorro',{cajaId:c.id})} aria-label={`${c.nombre}: ${$caja(c,st.valor)}`}>
       <span>{ic[c.tipo]||'💰'} {c.nombre}{c.tipo==='jubilacion'&&c.reponer>0&&<span className="warn"> ·</span>}</span>
-      <span style={{textAlign:'right'}}><b style={{color:c.color}}>{$(st.valor)}</b>{c.valor!=null&&st.neto>0&&<div className={'mini '+(st.rendimiento>=0?'pos':'neg')}>{st.rendimiento>=0?'+':''}{st.rendPct.toFixed(1).replace('.',',')}%</div>}</span>
-    </button>; })}</div>;
+      <span style={{textAlign:'right'}}><b style={{color:c.color}}>{$caja(c,st.valor)}</b>
+        {usd?(dolarHoy(db)>0&&<div className="mini">≈ {$(st.valor*dolarHoy(db))}</div>):(c.valor!=null&&st.base>0&&Math.abs(st.rendimiento)>=1&&<div className={'mini '+(st.rendimiento>=0?'pos':'neg')}>{st.rendimiento>=0?'+':''}{st.rendPct.toFixed(1).replace('.',',')}%</div>)}</span>
+    </button>; })}
+    <button className="nueva" onClick={()=>abrir('nuevaCaja')} aria-label="Nueva caja">＋ Caja</button></div>;
+}
+// Cuánto se puede gastar hoy: lo que queda de varios esta semana, sin que las cuentas queden en negativo antes del próximo sueldo
+function podesGastar(db,pv){
+  const hoy=hoyStr();
+  const prox=ocurrencias(db,addD(hoy,1),addD(hoy,21)).filter(o=>o.rec.tipo==='ingreso'&&o.estado==='pendiente'&&o.fecha>hoy).sort((a,b)=>a.fecha.localeCompare(b.fecha))[0];
+  const hasta=prox?addD(prox.fecha,-1):addD(hoy,7);
+  let saldo=Object.values(saldosReales(db,hoy).s).reduce((a,b)=>a+b,0); let min=saldo, cuando=null;
+  eventosFuturos(db,hasta).filter(e=>e.fecha<=hasta&&e.grupo!=='presupuesto'&&e.tipo!=='compraTarjeta'&&e.tipo!=='gastoCaja'&&!(e.tipo==='ingreso'&&e.tentativo)).forEach(e=>{
+    saldo+=e.tipo==='ingreso'?e.monto:-e.monto; if(saldo<min){ min=saldo; cuando=e.fecha; } });
+  const varios=pv?Math.max(0,pv.presupuesto-pv.gastado):Infinity;
+  const libre=Math.max(0,min);
+  const monto=Math.min(varios,libre);
+  return {monto:isFinite(monto)?monto:0,hasta:prox?prox.fecha:hasta,faltante:min<0?-min:0,cuando:min<0?cuando:null,limitaSaldo:libre<varios};
 }
 function cuotasComprometidas(db,n=6){
   const hoy=hoyStr(); const meses={};
@@ -1269,11 +1451,15 @@ function FormEsperado({db,save,onClose,e}){
 function FormRec({db,save,onClose,r}){
   const ed=r||{tipo:'gasto',frec:'mensual',dia:10,estim:'fijo',montos:[],medio:'bbva'};
   const actual=montoVigente(ed,hoyStr());
-  const [v,setV]=useState({nombre:ed.nombre||'',tipo:ed.tipo,frec:ed.frec,dia:ed.dia||10,pagoViernes:!!ed.pagoViernes,estim:ed.estim||'fijo',medio:ed.medio,monto:actual||'',desde:hoyStr(),activo:ed.activo!==false,ultimaActualizacion:ed.ultimaActualizacion||'',actualizaMeses:ed.actualizaMeses||'',grupo:ed.grupo||''});
+  const [v,setV]=useState({nombre:ed.nombre||'',tipo:ed.tipo,frec:ed.frec,dia:ed.dia||10,pagoViernes:!!ed.pagoViernes,estim:ed.estim||'fijo',medio:ed.medio,monto:actual||'',desde:hoyStr(),activo:ed.activo!==false,ultimaActualizacion:ed.ultimaActualizacion||'',actualizaMeses:ed.actualizaMeses||'',grupo:ed.grupo||'',cajaRespaldo:ed.cajaRespaldo||'',yaPagado:false});
+  const cajasPesos=(db.cajas||[]).filter(c=>!esUSD(c));
   const ok=()=>{ if(!v.nombre) return; const m=num(v.monto);
     let montos=[...(ed.montos||[])]; if(m!==actual||!montos.length){ montos=montos.filter(x=>x.desde<v.desde); montos.push({desde:v.desde,monto:m}); }
-    const it={...ed,id:ed.id||uid(),nombre:v.nombre,tipo:v.tipo,frec:v.frec,dia:parseInt(v.dia)||10,pagoViernes:v.pagoViernes,estim:v.estim,medio:v.medio,montos,activo:v.activo,ultimaActualizacion:v.ultimaActualizacion,actualizaMeses:parseInt(v.actualizaMeses)||0,grupo:v.grupo,ancla:ed.ancla||(v.frec==='quincenal'?viernesDe(addD(hoyStr(),6)):undefined)};
-    save({...db,recurrentes:[...db.recurrentes.filter(x=>x.id!==it.id),it]}); onClose(); };
+    const it={...ed,id:ed.id||uid(),nombre:v.nombre,tipo:v.tipo,frec:v.frec,dia:parseInt(v.dia)||10,pagoViernes:v.pagoViernes,estim:v.estim,medio:v.medio,montos,activo:v.activo,ultimaActualizacion:v.ultimaActualizacion,actualizaMeses:parseInt(v.actualizaMeses)||0,grupo:v.grupo,ancla:ed.ancla||(v.frec==='quincenal'?viernesDe(addD(hoyStr(),6)):undefined),cajaRespaldo:esCajaMedio(v.medio)&&v.cajaRespaldo&&v.cajaRespaldo!==v.medio.slice(5)?v.cajaRespaldo:undefined};
+    if(!ed.id) it.desde=v.desde||hoyStr(); // un recurrente nuevo no genera pagos anteriores a su creación
+    let ocurr=db.ocurr;
+    if(!ed.id&&v.yaPagado&&it.tipo==='gasto'){ const prox=programadas(it,it.desde,addD(it.desde,45)).filter(p=>p>=it.desde)[0]; if(prox) ocurr={...ocurr,[it.id+'|'+prox]:{estado:'omitido',nota:'pagado antes de cargarlo'}}; }
+    save({...db,ocurr,recurrentes:[...db.recurrentes.filter(x=>x.id!==it.id),it]}); onClose(); };
   const pres=ed.tipo==='presupuesto';
   return <Sheet title={r?r.nombre:'Nuevo recurrente'} onClose={onClose}><div className="form">
     {!r&&<F label="Nombre"><input value={v.nombre} onChange={x=>setV({...v,nombre:x.target.value})} placeholder="Ej: Netflix" /></F>}
@@ -1285,13 +1471,22 @@ function FormRec({db,save,onClose,r}){
       <F label="Frecuencia"><div className="seg">{[['semanal','Cada viernes'],['quincenal','Cada 2 viernes'],['mensual','Mensual']].map(([k,l])=><button key={k} className={v.frec===k?'on':''} onClick={()=>setV({...v,frec:k})}>{l}</button>)}</div></F>
       {v.frec==='mensual'&&<div className="two"><F label="Vence el día"><input inputMode="numeric" value={v.dia} onChange={x=>setV({...v,dia:x.target.value})} /></F>
         <label className="check" style={{marginTop:22}}><input type="checkbox" checked={v.pagoViernes} onChange={x=>setV({...v,pagoViernes:x.target.checked})} /> Pagar el viernes anterior</label></div>}
-      <F label={v.tipo==='ingreso'?'Entra en':'Se paga con'}><SelMedio db={db} soloCuentas={v.tipo==='ingreso'} value={v.medio} onChange={x=>setV({...v,medio:x})} /></F>
+      {v.tipo==='ingreso'?<F label="Entra en"><SelMedio db={db} soloCuentas value={v.medio} onChange={x=>setV({...v,medio:x})} /></F>
+        :<F label="Se paga con"><select value={v.medio} onChange={e=>setV({...v,medio:e.target.value})}>
+          <optgroup label="Cuentas">{db.cuentas.map(c=><option key={c.id} value={c.id}>{c.nombre}</option>)}</optgroup>
+          <optgroup label="Tarjetas de crédito">{db.tarjetas.map(t=><option key={t.id} value={t.id}>{t.nombre} (crédito)</option>)}</optgroup>
+          {cajasPesos.length>0&&<optgroup label="Cajas de ahorro">{cajasPesos.map(c=><option key={c.id} value={'caja:'+c.id}>{c.nombre} (caja)</option>)}</optgroup>}</select></F>}
+      {v.tipo==='gasto'&&esCajaMedio(v.medio)&&<F label="Si en la caja no alcanza, completar con"><select value={v.cajaRespaldo} onChange={e=>setV({...v,cajaRespaldo:e.target.value})}>
+        <option value="">Nada (avisame)</option>{cajasPesos.filter(c=>'caja:'+c.id!==v.medio).map(c=><option key={c.id} value={c.id}>{c.nombre}</option>)}</select></F>}
+      {v.tipo==='gasto'&&esCajaMedio(v.medio)&&<div className="mini">Se paga con plata de la caja: no toca tus cuentas ni cuenta como egreso de la semana.</div>}
       {v.tipo==='gasto'&&<F label="Cómo se proyecta"><div className="seg"><button className={v.estim==='fijo'?'on':''} onClick={()=>setV({...v,estim:'fijo'})}>Monto fijo</button><button className={v.estim==='ultimo'?'on':''} onClick={()=>setV({...v,estim:'ultimo'})}>Último pagado</button></div></F>}
       {v.tipo==='gasto'&&v.frec==='mensual'&&<div className="two"><F label="Se actualiza cada (meses)"><input inputMode="numeric" value={v.actualizaMeses} onChange={x=>setV({...v,actualizaMeses:x.target.value})} placeholder="—" /></F>
         <F label="Última actualización"><input type="date" value={v.ultimaActualizacion} onChange={x=>setV({...v,ultimaActualizacion:x.target.value})} /></F></div>}
     </>}
+    {!r&&v.tipo==='gasto'&&<label className="check"><input type="checkbox" checked={v.yaPagado} onChange={x=>setV({...v,yaPagado:x.target.checked})} /> {v.frec==='mensual'?'El pago de este mes ya lo hice':'El próximo pago ya lo hice'}</label>}
+    {!r&&<div className="mini">No se generan pagos anteriores a la fecha de "Rige desde".</div>}
     <label className="check"><input type="checkbox" checked={v.activo} onChange={x=>setV({...v,activo:x.target.checked})} /> Activo</label>
-    <div className="btns"><button className="btn pri" onClick={ok}>Guardar</button>{r&&!['sueldo','varios','comida'].includes(r.id)&&<button className="btn danger" onClick={()=>{save({...db,recurrentes:db.recurrentes.filter(x=>x.id!==r.id)});onClose();}}>Eliminar</button>}</div>
+    <div className="btns"><button className="btn pri" onClick={ok}>Guardar</button>{r&&!['sueldo','varios'].includes(r.id)&&<button className="btn danger" onClick={()=>{save({...db,recurrentes:db.recurrentes.filter(x=>x.id!==r.id)});onClose();}}>Eliminar</button>}</div>
   </div></Sheet>;
 }
 
@@ -1315,9 +1510,13 @@ function Movimientos({db,save,abrir}){
   ].filter(m=>filtro==='todos'||(filtro==='gastos'&&(m.tipo==='gasto'||m.tipo==='tarjeta'))||(filtro==='ingresos'&&m.tipo==='ingreso')||(filtro==='otros'&&!['gasto','tarjeta','ingreso'].includes(m.tipo)))
    .sort((a,b)=>b.fecha.localeCompare(a.fecha));
   const grupos={}; lista.forEach(m=>{const w=lunesDe(m.fecha);(grupos[w]=grupos[w]||[]).push(m);});
-  const signo=m=>m.tipo==='ingreso'||m.tipo==='reintegro'||(m.tipo==='ajuste'&&m.monto>0)?1:(m.tipo==='transfer'||m.tipo==='aporte'||m.tipo==='retiro')?0:-1;
+  const signo=m=>m.tipo==='ingreso'||m.tipo==='reintegro'||(m.tipo==='ajuste'&&m.monto>0)?1:(m.tipo==='transfer'||m.tipo==='aporte'||m.tipo==='retiro'||m.tipo==='compraUSD'||m.tipo==='retiroUSD'||(m.tipo==='gasto'&&m.caja))?0:-1;
   const editar=m=>{ if(m.prestamoId){ const p=(db.prestamos||[]).find(x=>x.id===m.prestamoId); if(m.tipo==='gasto'&&p) return abrir('prestamo',{p}); if(confirm('¿Eliminar esta devolución?')) save({...db,movs:db.movs.filter(x=>x.id!==m.id)}); return; }
     if(m.kind==='consumo') abrir('gasto',{inicial:{kind:'consumo',id:m.id,monto:m.raw.montoCuota*(m.raw.cuotas||1),moneda:m.raw.moneda,desc:m.desc,cat:m.cat,medio:m.medio,cuotas:m.cuotas,fecha:m.fecha,tercero:m.tercero}});
+    else if(m.tipo==='compraUSD'||(m.tipo==='retiroUSD'&&m.destino!=='resumen')) abrir('movUSD',{mov:m});
+    else if(m.tipo==='retiroUSD') alert('Es la parte en dólares del pago de un resumen. Para deshacerla, eliminá ese pago.');
+    else if(m.tipo==='gasto'&&m.caja){ if(confirm('¿Eliminar este pago? La plata vuelve a la caja y el recurrente queda pendiente.')){ let d={...db,movs:db.movs.filter(x=>x.id!==m.id)}; if(m.recKey&&!db.movs.some(x=>x.id!==m.id&&x.recKey===m.recKey)) d=liberarOcurr(d,m.recKey); save(d);} }
+    else if(m.tipo==='pagoResumen'){ if(confirm('¿Eliminar este pago de resumen?'+(db.movs.some(x=>x.pagoId===m.id)?' También se devuelven los dólares a la caja.':'')+(db.consumos.some(x=>x.pagoId===m.id)?' Y se quita el Plan Z.':''))) save({...db,movs:db.movs.filter(x=>x.id!==m.id&&x.pagoId!==m.id),consumos:db.consumos.filter(x=>x.pagoId!==m.id)}); }
     else if(m.tipo==='gasto') abrir('gasto',{inicial:{kind:'mov',id:m.id,monto:m.monto,desc:m.desc,cat:m.cat,medio:m.cuenta,fecha:m.fecha}});
     else if(m.tipo==='ingreso') abrir('ingreso',{inicial:m});
     else if(confirm('¿Eliminar este movimiento?')) save({...db,movs:db.movs.filter(x=>x.id!==m.id)}); };
@@ -1335,7 +1534,7 @@ function Movimientos({db,save,abrir}){
       <h2>Semana del lun {fC(w)} <span className="muted">{$(ms.reduce((a,m)=>a+signo(m)*m.monto,0))}</span></h2>
       {ms.map(m=><div className="row" key={m.kind+m.id} onClick={()=>editar(m)} style={{cursor:'pointer'}}>
         <div className="l"><div className="t">{m.desc}</div>
-          <div className="s">{fL(m.fecha)} · {m.tipo==='aporte'?`${nombreMedio(db,m.cuenta)} → ${(db.cajas.find(c=>c.id===m.caja)||{}).nombre}`:m.tipo==='retiro'?`${(db.cajas.find(c=>c.id===m.caja)||{}).nombre} → ${nombreMedio(db,m.cuenta)}${m.motivo?` · ${m.motivo}`:''}`:m.tipo==='transfer'?`${nombreMedio(db,m.cuenta)} → ${nombreMedio(db,m.cuentaDestino)}`:nombreMedio(db,m.medio||m.cuenta)}{m.cuotas>1?` · ${m.cuotas} cuotas`:''}{m.cat?` · ${m.cat}`:''}</div>
+          <div className="s">{fL(m.fecha)} · {m.tipo==='compraUSD'?`${nombreMedio(db,m.cuenta)} → ${nombreCaja(db,m.caja)} · ${$(m.monto)} a ${$(m.tc)}`:m.tipo==='retiroUSD'?`${nombreCaja(db,m.caja)} → ${m.destino==='venta'?`${nombreMedio(db,m.cuenta)} · ${$(m.monto)} a ${$(m.tc)}`:m.destino==='resumen'?'pago de tarjeta':'billete'}${m.motivo?` · ${m.motivo}`:''}`:m.tipo==='gasto'&&m.caja?`desde ${nombreCaja(db,m.caja)}`:m.tipo==='aporte'?`${nombreMedio(db,m.cuenta)} → ${nombreCaja(db,m.caja)}`:m.tipo==='retiro'?`${nombreCaja(db,m.caja)} → ${nombreMedio(db,m.cuenta)}${m.motivo?` · ${m.motivo}`:''}`:m.tipo==='transfer'?`${nombreMedio(db,m.cuenta)} → ${nombreMedio(db,m.cuentaDestino)}`:nombreMedio(db,m.medio||m.cuenta)}{m.cuotas>1?` · ${m.cuotas} cuotas`:''}{m.cat?` · ${m.cat}`:''}</div>
           <div>{m.ahorro&&<span className="chip aho">ahorro</span>} {m.prestamoId&&<span className="chip">{m.tipo==='gasto'?'préstamo':'devolución'}</span>} {m.tercero&&<span className="chip">de terceros</span>} {m.auto&&<span className="chip">automático</span>}</div></div>
         <span className={'amt '+(signo(m)>0?'pos':signo(m)<0?'':'muted')}>{signo(m)>0?'+':signo(m)<0?'−':''}{m.usd?$u(m.usd):$(Math.abs(m.monto))}</span>
       </div>)}
@@ -1477,20 +1676,20 @@ function Config({db,save,abrir,setDb,nubeProps,actualizarDolar}){
     <div className="card"><h2>Apariencia</h2><div className="seg">{[['claro','☀︎ Claro'],['oscuro','☾ Oscuro']].map(([k,l])=><button key={k} className={(db.tema||'claro')===k?'on':''} onClick={()=>save({...db,tema:k})}>{l}</button>)}</div></div>
     <div className="card"><h2>Dólar oficial BNA <span className="muted">venta</span></h2>
       <div className="row"><span className="l">{db.dolar?.venta?`${$(db.dolar.venta)}`:'Sin cotización'}</span><span className="muted">{db.dolar?.fecha?`${db.dolar.auto?db.dolar.fuente:'cargado a mano'} · ${fL(db.dolar.fecha)}`:''}</span></div>
-      <div style={{display:'flex',gap:8,marginTop:8}}><button className="btn" onClick={actualizarDolar}>Actualizar ahora</button>
-        <input inputMode="decimal" value={dolMan} onChange={e=>setDolMan(e.target.value)} placeholder="Cargar a mano" style={{flex:1,padding:'8px 10px',border:'1px solid var(--line)',borderRadius:8,background:'var(--surface)'}} />
+      <div style={{display:'flex',flexWrap:'wrap',gap:8,marginTop:8}}><button className="btn" onClick={actualizarDolar}>Actualizar ahora</button>
+        <input inputMode="decimal" value={dolMan} onChange={e=>setDolMan(e.target.value)} placeholder="Cargar a mano" style={{flex:'1 1 110px',minWidth:0,padding:'8px 10px',border:'1px solid var(--line)',borderRadius:8,background:'var(--surface)'}} />
         <button className="btn" onClick={()=>{const n=num(dolMan); if(n>0){save({...db,dolar:{venta:n,fecha:hoyStr(),auto:false,fuente:'manual'}}); setDolMan('');}}}>Guardar</button></div>
-      <div className="mini" style={{marginTop:6}}>Se actualiza sola una vez por día. Se usa para pasar a pesos los consumos y saldos en dólares de las tarjetas.</div></div>
+      <div className="mini" style={{marginTop:6}}>Se actualiza sola una vez por día. Se usa para pasar a pesos los consumos en dólares de las tarjetas y las cajas en dólares.</div></div>
     <SeccionNube {...nubeProps} />
     <SeccionInstalar />
     <div className="card"><h2>Saldos</h2><div className="muted" style={{marginBottom:8}}>Si la app no coincide con tus cuentas, ajustalo acá.</div><button className="btn" onClick={()=>abrir('ajuste')}>Ajustar saldos reales</button></div>
     <div className="card"><h2>Ahorros</h2>
-      {(db.cajas||[]).map(c=><div className="row" key={c.id}><span className="l">{c.tipo==='jubilacion'?`${c.nombre}: % del sueldo`:`${c.nombre}: aporte por semana`}</span>
+      {(db.cajas||[]).filter(c=>!esUSD(c)).map(c=><div className="row" key={c.id}><span className="l">{c.tipo==='jubilacion'?`${c.nombre}: % del sueldo`:`${c.nombre}: aporte por semana`}</span>
         <input style={{width:110,textAlign:'right',padding:'6px 8px',border:'1px solid var(--line)',borderRadius:8,background:'var(--surface)'}} inputMode="numeric" value={c.tipo==='jubilacion'?c.pct:c.montoSemanal} onChange={e=>save({...db,cajas:db.cajas.map(x=>x.id===c.id?(c.tipo==='jubilacion'?{...x,pct:num(e.target.value)}:{...x,montoSemanal:num(e.target.value)}):x)})} /></div>)}
-      <div className="mini">El nombre y el valor de cada caja se cambian tocándola en el inicio.</div>
+      <div className="mini">El nombre y el valor de cada caja se cambian tocándola en el inicio. Ahí también podés crear o eliminar cajas.</div>
       <div className="row"><span className="l">Tope de cuotas (% del ingreso mensual)</span><input style={{width:70,textAlign:'right',padding:'6px 8px',border:'1px solid var(--line)',borderRadius:8,background:'var(--surface)'}} inputMode="numeric" value={db.tope_cuotas_pct} onChange={e=>save({...db,tope_cuotas_pct:num(e.target.value)})} /></div>
     </div>
-    <div className="card"><h2>Categorías de gastos varios</h2><div className="muted" style={{marginBottom:6}}>Estas cuentan para la barra semanal de $100.000.</div>
+    <div className="card"><h2>Categorías de gastos varios</h2><div className="muted" style={{marginBottom:6}}>Estas cuentan para la barra semanal de varios.</div>
       <div style={{display:'flex',flexWrap:'wrap',gap:6,marginBottom:8}}>{db.catsVarios.map(c=><span key={c} className="chip" style={{fontSize:12,padding:'4px 10px'}}>{c} <button className="btn ghost sm" style={{padding:'0 0 0 4px'}} aria-label={'Quitar '+c} onClick={()=>save({...db,catsVarios:db.catsVarios.filter(x=>x!==c)})}>✕</button></span>)}</div>
       <div style={{display:'flex',gap:8}}><input value={cat} onChange={e=>setCat(e.target.value)} placeholder="Nueva categoría" style={{flex:1,padding:'8px 10px',border:'1px solid var(--line)',borderRadius:8,background:'var(--surface)'}} /><button className="btn" onClick={()=>{if(cat&&!db.catsVarios.includes(cat)){save({...db,catsVarios:[...db.catsVarios,cat]});setCat('');}}}>Agregar</button></div></div>
     <div className="card"><h2>Feriados</h2><div className="muted" style={{marginBottom:6}}>Si un viernes es feriado, el sueldo se proyecta el día hábil anterior. Revisá que estén los que publique el gobierno.</div>
@@ -1575,7 +1774,19 @@ function migrarDolares(d){
   const consumos=d.consumos.map(c=>{ const m=(c.desc||'').match(/\s*\(U\$S\s*([\d.,]+)\s*\(≈[^)]*\)\)\s*$/); if(!m||c.moneda) return c; return {...c,desc:c.desc.slice(0,m.index).trim(),moneda:'USD',montoCuota:nAR(m[1])}; });
   return {...d,consumos,migUSD:true};
 }
-function migrar(d){ if(!d) return d; d=migrarCajas(d); d=migrarDolares(d); const catsOtras=(d.catsOtras||CATS_OTRAS).includes('Suscripciones')?(d.catsOtras||CATS_OTRAS):[...(d.catsOtras||CATS_OTRAS).slice(0,4),'Suscripciones',...(d.catsOtras||CATS_OTRAS).slice(4)]; return {...d, prestamos:d.prestamos||[], catsOtras, tema:d.tema||'claro'}; }
+// v18: la comida del mediodía pasa de presupuesto con barra a gasto recurrente de los viernes
+function migrarComida(d){
+  const rc=(d.recurrentes||[]).find(r=>r.id==='comida'); if(!rc||rc.tipo!=='presupuesto') return d;
+  const hoy=hoyStr(), ini=lunesDe(hoy), fin=addD(ini,6);
+  const nuevo={id:'comida',tipo:'gasto',nombre:rc.nombre||'Comida mediodía',frec:'semanal',estim:'fijo',montos:rc.montos,medio:rc.medio||'bbva',cat:'Comida mediodía',desde:ini,activo:rc.activo};
+  let movs=d.movs, ocurr={...d.ocurr};
+  // si ya pagaste la comida de esta semana, el viernes queda como pagado
+  const prog=programadas(nuevo,ini,fin)[0];
+  const pago=d.movs.find(m=>m.tipo==='gasto'&&m.cat==='Comida mediodía'&&m.fecha>=ini&&m.fecha<=fin&&!m.recKey);
+  if(prog&&pago){ const key='comida|'+prog; ocurr[key]={estado:'hecho',monto:pago.monto,fecha:pago.fecha,movId:pago.id}; movs=d.movs.map(m=>m.id===pago.id?{...m,recKey:key}:m); }
+  return {...d,movs,ocurr,recurrentes:d.recurrentes.map(r=>r.id==='comida'?nuevo:r)};
+}
+function migrar(d){ if(!d) return d; d=migrarCajas(d); d=migrarDolares(d); d=migrarComida(d); if(d.catsVarios&&!d.catsVariosV18) d={...d,catsVarios:d.catsVarios.includes('Comidas afuera')?d.catsVarios:[d.catsVarios[0],'Comidas afuera',...d.catsVarios.slice(1)],catsVariosV18:true}; const catsOtras=(d.catsOtras||CATS_OTRAS).includes('Suscripciones')?(d.catsOtras||CATS_OTRAS):[...(d.catsOtras||CATS_OTRAS).slice(0,4),'Suscripciones',...(d.catsOtras||CATS_OTRAS).slice(4)]; return {...d, prestamos:d.prestamos||[], catsOtras, tema:d.tema||'claro'}; }
 function cargar(){ try{ const d=JSON.parse(localStorage.getItem(STORAGE_KEY)); if(d&&d.version===13) return migrar(d); }catch(e){} return null; }
 try{ const d0=JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}'); document.documentElement.setAttribute('data-theme',d0.tema==='oscuro'?'dark':'light'); }catch(e){ document.documentElement.setAttribute('data-theme','light'); }
 function App(){
@@ -1642,7 +1853,9 @@ function App(){
     {modal?.tipo==='gasto'&&<FormGasto {...mp} />}
     {modal?.tipo==='ingreso'&&<FormIngreso {...mp} />}
     {modal?.tipo==='transfer'&&<FormTransfer {...mp} />}
-    {modal?.tipo==='ahorro'&&<FormCaja {...mp} />}
+    {modal?.tipo==='ahorro'&&<FormCaja key={modal.props.cajaId||'cajas'} {...mp} />}
+    {modal?.tipo==='nuevaCaja'&&<FormNuevaCaja {...mp} />}
+    {modal?.tipo==='movUSD'&&<FormMovUSD {...mp} />}
     {modal?.tipo==='pagarRec'&&<FormPagarRec {...mp} />}
     {modal?.tipo==='moverCobro'&&<FormMoverCobro {...mp} />}
     {modal?.tipo==='confirmar'&&<FormConfirmar {...mp} />}
