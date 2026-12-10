@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="JENT Finanzas">
 <title>JENT Finanzas</title>
+<!-- v19: pestaña Plan (reemplaza Cashflow), varios sin compensación con tope $95.000 -->
 <!-- v18: cajas nuevas (pesos y dólares), compra y retiro de U$S, comida del mediodía como recurrente, recurrentes desde cajas, Plan Z, podés gastar hoy -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -1372,7 +1373,7 @@ function Inicio({db,save,abrir}){
     </div>
     <div className="card">
       <h2>Esta semana <span className="muted">lun {fC(hoyIni)} al dom {fC(addD(hoyIni,6))}</span></h2>
-      {pv&&<Bar label="Gastos varios" usado={pv.gastado} tope={pv.presupuesto} nota={pv.descuento?`${$(pv.base)} − ${$(pv.descuento)} de la semana pasada`:(pv.gastado<pv.presupuesto?`unos ${$((pv.presupuesto-pv.gastado)/diasRest)} por día hasta el domingo`:'se descuenta la próxima semana')} />}
+      {pv&&<Bar label="Gastos varios" usado={pv.gastado} tope={pv.presupuesto} nota={pv.descuento?`${$(pv.base)} − ${$(pv.descuento)} de la semana pasada`:(pv.gastado<pv.presupuesto?`unos ${$((pv.presupuesto-pv.gastado)/diasRest)} por día hasta el domingo`:(recV.compensa?'se descuenta la próxima semana':'la semana que viene arranca de cero'))} />}
       {pg&&<div className={'alert '+(pg.monto>0?'i':'d')} style={{marginBottom:8}}><div className="h">Podés gastar hoy: {$(pg.monto)}</div>
         <div className="b">{pg.faltante>0?<>Hasta el cobro del {fL(pg.hasta)} no te alcanza para los pagos: faltan {$(pg.faltante)}{pg.cuando?` (el ${fL(pg.cuando)})`:''}.</>
           :pg.limitaSaldo?<>Es lo que te queda libre en las cuentas sin dejar de cubrir los pagos hasta el cobro del {fL(pg.hasta)}.</>
@@ -1592,6 +1593,74 @@ function TarjetaCard({db,save,abrir,t}){
 }
 
 // ================= CASHFLOW =================
+// ================= PLAN =================
+// Proyección simple: saldo de hoy + lo que entra − lo que sale hasta una fecha
+function proyectarHasta(db,hasta){
+  const hoy=hoyStr();
+  const saldo=Object.values(saldosReales(db,hoy).s).filter(x=>isFinite(x)).reduce((a,b)=>a+b,0);
+  const ev=eventosFuturos(db,hasta).filter(e=>e.fecha<=hasta&&e.tipo!=='compraTarjeta'&&e.tipo!=='gastoCaja'&&!(e.tipo==='ingreso'&&e.tentativo));
+  let s=saldo,min=saldo,minF=null; const g={sueldos:0,nSueldos:0,ingresos:0,fijos:0,varios:0,tarjetas:0,aportes:0};
+  ev.forEach(e=>{
+    if(e.tipo==='ingreso'){ s+=e.monto; if(/^Sueldo/.test(e.desc)){ g.sueldos+=e.monto; g.nSueldos++; } else g.ingresos+=e.monto; }
+    else { s-=e.monto; if(e.tipo==='pagoResumen') g.tarjetas+=e.monto; else if(e.tipo==='aporte') g.aportes+=e.monto; else if(e.grupo==='presupuesto') g.varios+=e.monto; else g.fijos+=e.monto; }
+    if(s<min){ min=s; minF=e.fecha; } });
+  return {saldo,final:s,min,minF,g,ev};
+}
+function proximoSueldo(db){
+  const hoy=hoyStr();
+  return ocurrencias(db,addD(hoy,1),addD(hoy,21)).filter(o=>o.rec.tipo==='ingreso'&&o.estado==='pendiente'&&o.fecha>hoy).sort((a,b)=>a.fecha.localeCompare(b.fecha))[0];
+}
+function Plan({db,save,abrir}){
+  const hoy=hoyStr(); const dol=dolarHoy(db);
+  const [meta,setMeta]=useState(db.planFecha&&db.planFecha>hoy?db.planFecha:'2027-01-22');
+  const [verDetalle,setVerDetalle]=useState(false);
+  const prox=proximoSueldo(db);
+  const hasta1=prox?addD(prox.fecha,-1):addD(hoy,7);
+  const p1=useMemo(()=>proyectarHasta(db,hasta1),[db,hasta1]);
+  const p2=useMemo(()=>proyectarHasta(db,meta),[db,meta]);
+  const libre1=Math.max(0,Math.min(p1.final,p1.min));
+  const cajaUSD=(db.cajas||[]).find(esUSD);
+  const usd=n=>dol>0?` · ≈ ${$u(Math.floor(n/dol))}`:'';
+  const pagos1=p1.ev.filter(e=>e.tipo!=='ingreso'&&e.grupo!=='presupuesto');
+  const varios1=p1.ev.filter(e=>e.grupo==='presupuesto').reduce((a,b)=>a+b.monto,0);
+  const grandes=p2.ev.filter(e=>e.tipo!=='ingreso'&&e.grupo!=='presupuesto'&&e.monto>=100000);
+  const Fila=({l,v,b,c})=><div className="row"><span className="l">{l}</span><span className={'amt '+(c||'')} style={b?{fontWeight:800}:{}}>{v}</span></div>;
+  return <div>
+    <div className="card">
+      <h2>Hasta el próximo sueldo <span className="muted">{prox?`cobrás el ${fL(prox.fecha)}`:''}</span></h2>
+      <Fila l="Tenés hoy en las cuentas" v={$(p1.saldo)} />
+      {pagos1.map((e,i)=><Fila key={i} l={`${fC(e.fecha)} · ${e.desc}`} v={'−'+$(e.monto)} c="neg" />)}
+      {varios1>0&&<Fila l="Gastos varios hasta ese día" v={'−'+$(varios1)} c="neg" />}
+      <div className="caja" style={{marginTop:10,marginBottom:0}}>
+        <div className="top2"><span className="muted">{libre1>0?'Podés separar para ahorrar':'No te queda margen para separar'}</span><span className="val" style={{color:libre1>0?'var(--pos)':'var(--neg)'}}>{$(libre1)}</span></div>
+        <div className="barline"><span>{libre1>0?`Sin dejar de cubrir nada hasta el cobro${usd(libre1)}`:p1.min<0?`Te faltan ${$(-p1.min)} el ${fL(p1.minF)}`:''}</span></div>
+      </div>
+      {libre1>0&&<button className="btn pri" style={{marginTop:10,width:'100%'}} onClick={()=>abrir('ahorro',cajaUSD?{cajaId:cajaUSD.id}:{})}>Separar ahorro</button>}
+    </div>
+    <div className="card">
+      <h2>Hasta una fecha</h2>
+      <F label="¿Hasta cuándo?"><input type="date" value={meta} min={addD(hoy,1)} onChange={e=>{ setMeta(e.target.value); if(e.target.value) save({...db,planFecha:e.target.value}); }} /></F>
+      <Fila l="Tenés hoy" v={$(p2.saldo)} />
+      <Fila l={`Sueldos (${p2.g.nSueldos})`} v={'+'+$(p2.g.sueldos)} c="pos" />
+      {p2.g.ingresos>0&&<Fila l="Otros ingresos confirmados" v={'+'+$(p2.g.ingresos)} c="pos" />}
+      <Fila l="Pagos fijos (alquiler, servicios, cuotas…)" v={'−'+$(p2.g.fijos)} c="neg" />
+      {p2.g.tarjetas>0&&<Fila l="Resúmenes de tarjeta" v={'−'+$(p2.g.tarjetas)} c="neg" />}
+      <Fila l="Gastos varios" v={'−'+$(p2.g.varios)} c="neg" />
+      {p2.g.aportes>0&&<Fila l="Aportes a cajas (jubilación)" v={'−'+$(p2.g.aportes)} c="neg" />}
+      <div className="caja" style={{marginTop:10,marginBottom:0}}>
+        <div className="top2"><span className="muted">Libre el {fL(meta)}</span><span className="val" style={{color:p2.final>=0?'var(--pos)':'var(--neg)'}}>{$(p2.final)}</span></div>
+        <div className="barline"><span>{p2.final>0?`Si respetás el tope de varios${usd(p2.final)}`:''}</span></div>
+      </div>
+      {p2.min<0&&<div className="alert d" style={{marginTop:8}}><div className="b">En el camino te quedarías en {$(p2.min)} el {fL(p2.minF)}. Ese día vas a necesitar adelantar sueldo o usar ahorros.</div></div>}
+      {grandes.length>0&&<><div style={{fontWeight:700,fontSize:13,margin:'10px 0 4px'}}>Pagos grandes en el camino</div>
+        {grandes.slice(0,8).map((e,i)=><Fila key={i} l={`${fC(e.fecha)} · ${e.desc}`} v={$(e.monto)} />)}</>}
+      <div className="mini" style={{marginTop:6}}>No incluye la Caja Musical ni la de jubilación: lo que ya está en cajas no se cuenta como disponible.</div>
+    </div>
+    <button className="btn ghost" style={{width:'100%'}} onClick={()=>setVerDetalle(!verDetalle)}>{verDetalle?'Ocultar detalle semana por semana':'Ver detalle semana por semana'}</button>
+    {verDetalle&&<Cashflow db={db} />}
+  </div>;
+}
+
 function Cashflow({db}){
   const [det,setDet]=useState(null);
   const cf=useMemo(()=>cashflow(db,12),[db]);
@@ -1756,7 +1825,7 @@ function Logo(){
 }
 
 // ================= APP =================
-const TABS=[['inicio','Inicio','🏠'],['movs','Movimientos','📝'],['tarjetas','Tarjetas','💳'],['cash','Cashflow','📊'],['rec','Recurrentes','🔁'],['config','Ajustes','⚙️']];
+const TABS=[['inicio','Inicio','🏠'],['movs','Movimientos','📝'],['tarjetas','Tarjetas','💳'],['plan','Plan','🎯'],['rec','Recurrentes','🔁'],['config','Ajustes','⚙️']];
 function migrarCajas(d){
   if(d.cajas) return d;
   const movs=[]; d.movs.forEach(m=>{
@@ -1786,7 +1855,13 @@ function migrarComida(d){
   if(prog&&pago){ const key='comida|'+prog; ocurr[key]={estado:'hecho',monto:pago.monto,fecha:pago.fecha,movId:pago.id}; movs=d.movs.map(m=>m.id===pago.id?{...m,recKey:key}:m); }
   return {...d,movs,ocurr,recurrentes:d.recurrentes.map(r=>r.id==='comida'?nuevo:r)};
 }
-function migrar(d){ if(!d) return d; d=migrarCajas(d); d=migrarDolares(d); d=migrarComida(d); if(d.catsVarios&&!d.catsVariosV18) d={...d,catsVarios:d.catsVarios.includes('Comidas afuera')?d.catsVarios:[d.catsVarios[0],'Comidas afuera',...d.catsVarios.slice(1)],catsVariosV18:true}; const catsOtras=(d.catsOtras||CATS_OTRAS).includes('Suscripciones')?(d.catsOtras||CATS_OTRAS):[...(d.catsOtras||CATS_OTRAS).slice(0,4),'Suscripciones',...(d.catsOtras||CATS_OTRAS).slice(4)]; return {...d, prestamos:d.prestamos||[], catsOtras, tema:d.tema||'claro'}; }
+// v19: varios sin compensación y con tope realista ($95.000) desde la semana actual
+function migrarVarios(d){
+  if(d.variosV19||!(d.recurrentes||[]).some(r=>r.id==='varios')) return d;
+  const w=lunesDe(hoyStr());
+  return {...d,variosV19:true,recurrentes:d.recurrentes.map(r=>r.id!=='varios'?r:{...r,compensa:false,montos:[...(r.montos||[]).filter(m=>m.desde<w),{desde:w,monto:95000}]})};
+}
+function migrar(d){ if(!d) return d; d=migrarCajas(d); d=migrarDolares(d); d=migrarComida(d); d=migrarVarios(d); if(d.catsVarios&&!d.catsVariosV18) d={...d,catsVarios:d.catsVarios.includes('Comidas afuera')?d.catsVarios:[d.catsVarios[0],'Comidas afuera',...d.catsVarios.slice(1)],catsVariosV18:true}; const catsOtras=(d.catsOtras||CATS_OTRAS).includes('Suscripciones')?(d.catsOtras||CATS_OTRAS):[...(d.catsOtras||CATS_OTRAS).slice(0,4),'Suscripciones',...(d.catsOtras||CATS_OTRAS).slice(4)]; return {...d, prestamos:d.prestamos||[], catsOtras, tema:d.tema||'claro'}; }
 function cargar(){ try{ const d=JSON.parse(localStorage.getItem(STORAGE_KEY)); if(d&&d.version===13) return migrar(d); }catch(e){} return null; }
 try{ const d0=JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}'); document.documentElement.setAttribute('data-theme',d0.tema==='oscuro'?'dark':'light'); }catch(e){ document.documentElement.setAttribute('data-theme','light'); }
 function App(){
@@ -1847,7 +1922,7 @@ function App(){
     {tab==='inicio'&&<Inicio db={db} save={save} abrir={abrir} />}
     {tab==='movs'&&<Movimientos db={db} save={save} abrir={abrir} />}
     {tab==='tarjetas'&&<Tarjetas db={db} save={save} abrir={abrir} />}
-    {tab==='cash'&&<Cashflow db={db} />}
+    {tab==='plan'&&<Plan db={db} save={save} abrir={abrir} />}
     {tab==='rec'&&<Recurrentes db={db} save={save} abrir={abrir} />}
     {tab==='config'&&<Config db={db} save={save} abrir={abrir} setDb={d=>setDbRaw(autoRegistrar(d))} nubeProps={{nube,sync,conectar,desconectar,subir,bajar}} actualizarDolar={()=>actualizarDolar(true)} />}
     {modal?.tipo==='gasto'&&<FormGasto {...mp} />}
